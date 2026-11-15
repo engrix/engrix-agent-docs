@@ -19,7 +19,7 @@ Sub-agents are shipped, not a concept. `subagent/` holds the whole lifecycle, an
 | `artifacts.py` | Where a child's output lands on disk, outside the disposable sandbox |
 | `resume_context.py` | Handing a finished child's context back for a follow-up run |
 | `watchdog.py` | Deadline enforcement |
-| `worktree.py` | Isolated working copies so two children cannot write the same file |
+| `worktree.py` | Git worktree isolation for concurrent coding children (decision D30) — module built, not yet wired into the spawn path |
 
 ## Divisions: the pool is the contract
 

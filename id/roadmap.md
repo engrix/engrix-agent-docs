@@ -9,7 +9,7 @@ Tidak ada yang didandani di halaman ini. Tiap item menyatakan apa yang ada hari 
 | 4 permukaan UI termasuk copilot desktop | **Rilis** | Keempat permukaan dirender dari satu build; shell desktop adalah pembungkus Electron tipis (always-on-top, hotkey global, tray, pengecualian capture) |
 | Screen recording (tombol + tool) | **Rilis** | Tombol in-app; dipakai merekam demo repo ini |
 | Portable pack + repo backup | **Rilis** | Launcher `engrix.exe`; backup GitHub |
-| Pemisahan transport (`main.py` → router per domain) | **Rilis** | `main.py` hanya perakitan app (509 baris, satu route catch-all); 50 route decorator lainnya tinggal di 13 modul under `transport/routes/` |
+| Pemisahan transport (`main.py` → router per domain) | **Rilis** | `main.py` hanya perakitan app (515 baris, satu route catch-all); 52 route decorator lainnya tinggal di 13 modul under `transport/routes/` |
 | Gate kontrak pada tool dan route | **Rilis** | Paritas registry, kontrak kategori/subdomain dengan self-test, snapshot route, sinkron mirror prompt, gate klaim dokumen |
 | Capture engine (evaluation) | **Sebagian** | `evaluation/capture.py` merekam apa yang benar-benar dilihat dan dilakukan agent; analisis di atas capture itu belum dibangun |
 | ML untuk mengurangi celah informasi | **Sebagian** | Online learning `ml/` sudah ada; tujuan pengurangan celah di bawah belum selesai |
@@ -22,16 +22,16 @@ Setiap angka di bawah diukur dari tree hidup oleh `scripts/verify_docs_claims.py
 
 | Perubahan | Artinya sebenarnya |
 |---|---|
-| Engine berhenti jadi satu file entry raksasa | `main.py` sekarang 509 baris berisi perakitan app dan satu route catch-all; permukaan HTTP-nya 50 route decorator tersebar di 13 modul domain di `transport/routes/` |
+| Engine berhenti jadi satu file entry raksasa | `main.py` sekarang 515 baris berisi perakitan app dan satu route catch-all; permukaan HTTP-nya 53 route decorator tersebar di 13 modul domain di `transport/routes/` |
 | Sub-agent jadi subsistem nyata | `subagent/` memegang kontrak, evidence, bentuk report, artefak, resume, watchdog, dan worktree — baris "konsep, belum mulai" dari roadmap sebelumnya hilang karena pekerjaannya sudah mendarat |
-| Baseline test backend hijau | `349 passed, 13 skipped, 9 xfailed` tanpa kegagalan. Dua kegagalan subprocess yang dulu dimaklumi sebagai celah environment sudah diperbaiki, bukan didokumentasikan |
+| Baseline test backend | `1296 passed, 13 skipped, 9 xfailed` — dengan 3 gate repo-shape merah: baseline ratchet ukuran/cabang fungsi dan cek single-owner tidak di-refresh oleh commit content-filter-ladder. Regenerate baseline itu pekerjaan engine, dilacak di repo engine |
 | Gate klaim jadi gate sungguhan | Gate yang melaporkan PASS sambil mengukur nol lebih buruk daripada tidak ada gate: section pytest dulu mencetak `0 passed` karena `-q` ganda menekan baris ringkasan pytest, dan section event-sync dulu memindai nol file karena pola path-nya tidak pernah cocok. Keduanya sekarang gagal keras pada pemindaian kosong |
 
 **Belum dibangun:** analisis di atas capture engine, interaksi overlay desktop yang lebih kaya, dan kontrol COM Office. Masing-masing dinyatakan di sini sampai benar-benar rilis.
 
 ## Pertanyaan terbuka yang jujur
 
-**Sub-agent — apakah output-nya bisa dipercaya?** Ini dulu pertanyaan terbuka; sekarang sudah punya jawaban yang bekerja, dan jawabannya mekanis bukan prosedural. Setiap run child membawa penghitung bukti, verdict yang diturunkan darinya, redaksi rahasia, dan filter injeksi, dan child yang melapor sukses tanpa verifikasi diberi label belum terverifikasi alih-alih dipercaya. Yang *masih* terbuka adalah pertanyaan arbitrase di bawah permukaannya: dua child menyunting file yang sama. Worktree mengisolasi mereka, tapi kebijakan merge untuk edit yang bertabrakan adalah keputusan manusia, bukan sesuatu yang pantas ditebak engine.
+**Sub-agent — apakah output-nya bisa dipercaya?** Ini dulu pertanyaan terbuka; sekarang sudah punya jawaban yang bekerja, dan jawabannya mekanis bukan prosedural. Setiap run child membawa penghitung bukti, verdict yang diturunkan darinya, redaksi rahasia, dan filter injeksi, dan child yang melapor sukses tanpa verifikasi diberi label belum terverifikasi alih-alih dipercaya. Yang *masih* terbuka adalah pertanyaan arbitrase di bawah permukaannya: dua child menyunting file yang sama. Modul worktree sudah ada (`subagent/worktree.py`) tapi belum ter-wire ke jalur spawn — jadi hari ini tabrakan edit antar child masih mungkin, dan kebijakan merge untuk edit yang bertabrakan adalah keputusan manusia, bukan sesuatu yang pantas ditebak engine.
 
 **ML — bagaimana kalau rekomendasi berbasis frekuensi menciptakan loop umpan balik?** Tujuannya bukan agent yang "lebih pintar" tapi agent yang lebih *terinformasi*: tool mana yang benar-benar penting minggu ini, kesalahan mana yang berulang lintas sesi. *Bagaimana ia bisa gagal:* kalau model terus diberi makan "apa yang sudah lo pakai", ia tidak pernah menemukan jalur yang lebih baik — jadi sinyal ranking apa pun harus memuat kualitas hasil (apakah task-nya sukses), bukan cuma jumlah pemakaian.
 

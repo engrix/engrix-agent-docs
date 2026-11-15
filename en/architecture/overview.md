@@ -57,7 +57,7 @@ flowchart LR
         TR["transport/ routes + ws_hub"]
         APP["app/ conversation"]
         A["agent/ orchestration loop"]
-        T["tools/ 25 drawers"]
+        T["tools/ 26 drawers"]
         SA["subagent/ child runs"]
         MEM["memory/ + storage/ + knowledge/"]
     end

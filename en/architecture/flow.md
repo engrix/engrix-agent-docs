@@ -50,6 +50,7 @@ flowchart TD
 | Failure | What happens |
 |---|---|
 | Provider stream dies mid-answer | `streaming.py` retries under a cooldown; the hub's replay buffer keeps the partial text so the UI does not go blank |
+| The provider answers with a refusal mid-stream | A successful stream whose final text is a refusal routes through the content-filter ladder (`agent/content_filter_policy.py`, `agent/cf_paraphrase.py`): the refusal is detected in `loop.py`, a bounded paraphrase retry (max 4 attempts per iteration) re-asks the model, and a non-refusal answer replaces the refusal |
 | The model loops on the same tool | The iteration cap ends the turn; the partial answer is finalized by `_finalize_answer_text()` rather than discarded |
 | A tool raises | The error is captured into the tool result and fed back to the model, which can correct course in the next iteration |
 | The owner sends a second message mid-turn | `ws_hub._tasks` already holds a running task for that session, so the second one is refused instead of racing |

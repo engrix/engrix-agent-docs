@@ -14,17 +14,17 @@ Tools are organized like a physical library — the catalog is always visible, b
 
 | Layer | What it is | Count |
 |---|---|---|
-| **Always-on** | Planning, search, and self-management tools every request needs | 19 |
-| **Categories** | The drawers — opened explicitly when a task needs them | 25 |
-| **Subdomains** | Drawers inside drawers — a subset of a big category | 46 |
+| **Always-on** | Planning, search, and self-management tools every request needs | 17 |
+| **Categories** | The drawers — opened explicitly when a task needs them | 26 |
+| **Subdomains** | Drawers inside drawers — a subset of a big category | 55 |
 
-The subdomains are not spread thin: they exist for the eight categories large enough to need them — `github` (12), `vps` (7), `security` (6), `browser` (5), `design` (5), `desktop_control` (5), `device_control` (3), `telethon` (3).
+The subdomains are not spread thin: they exist for the nine categories large enough to need them — `github` (12), `docker` (8), `vps` (7), `security` (6), `desktop_control` (6), `browser` (5), `design` (5), `device_control` (3), `telethon` (3).
 
 The per-request view stays flat no matter how deep the inventory goes:
 
 ```
-every request ──▶ [ always-on: 19 tools ]
-                  [ menu: 25 category names + counts + triggers ]   ◀── small, static
+every request ──▶ [ always-on: 17 tools ]
+                  [ menu: 26 category names + counts + triggers ]   ◀── small, static
                           │
         model picks by intent, one call:  open_tool_category("github")
                           │

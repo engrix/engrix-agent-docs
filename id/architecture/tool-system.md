@@ -14,17 +14,17 @@ Tool disusun seperti perpustakaan fisik — katalognya selalu terlihat, tapi lo 
 
 | Lapis | Apa itu | Jumlah |
 |---|---|---|
-| **Always-on** | Tool planning, search, dan manajemen-diri yang tiap request butuhin | 19 |
-| **Kategori** | Laci-lacinya — dibuka eksplisit pas task butuh | 25 |
-| **Subdomain** | Laci di dalam laci — subset dari kategori besar | 46 |
+| **Always-on** | Tool planning, search, dan manajemen-diri yang tiap request butuhin | 17 |
+| **Kategori** | Laci-lacinya — dibuka eksplisit pas task butuh | 26 |
+| **Subdomain** | Laci di dalam laci — subset dari kategori besar | 55 |
 
-Subdomain-nya tidak disebar tipis: ia ada untuk delapan kategori yang cukup besar untuk membutuhkannya — `github` (12), `vps` (7), `security` (6), `browser` (5), `design` (5), `desktop_control` (5), `device_control` (3), `telethon` (3).
+Subdomain-nya tidak disebar tipis: ia ada untuk sembilan kategori yang cukup besar untuk membutuhkannya — `github` (12), `docker` (8), `vps` (7), `security` (6), `desktop_control` (6), `browser` (5), `design` (5), `device_control` (3), `telethon` (3).
 
 Tampilan per-request tetap datar seberapa dalam pun inventarisnya:
 
 ```
-tiap request ──▶ [ always-on: 19 tool ]
-                 [ menu: 25 nama kategori + jumlah + contoh trigger ]   ◀── kecil, statis
+tiap request ──▶ [ always-on: 17 tool ]
+                 [ menu: 26 nama kategori + jumlah + contoh trigger ]   ◀── kecil, statis
                           │
         model memilih berdasarkan niat, satu panggilan:  open_tool_category("github")
                           │

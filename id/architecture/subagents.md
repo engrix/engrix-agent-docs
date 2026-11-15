@@ -19,7 +19,7 @@ Sub-agent sudah dikirim, bukan konsep. `subagent/` memegang seluruh lifecycle-ny
 | `artifacts.py` | Di mana output child mendarat di disk, di luar sandbox sekali pakai |
 | `resume_context.py` | Mengembalikan konteks child yang sudah selesai untuk run lanjutan |
 | `watchdog.py` | Penegakan deadline |
-| `worktree.py` | Salinan kerja terisolasi supaya dua child tidak menulis file yang sama |
+| `worktree.py` | Isolasi git worktree untuk coding child paralel (keputusan D30) — modul sudah ada, belum ter-wire ke jalur spawn |
 
 ## Divisi: pool-nya adalah kontraknya
 

@@ -50,6 +50,7 @@ flowchart TD
 | Kegagalan | Yang terjadi |
 |---|---|
 | Stream provider mati di tengah jawaban | `streaming.py` retry dengan cooldown; buffer replay hub menyimpan teks parsial supaya UI tidak kosong |
+| Provider menjawab dengan refusal di tengah stream | Stream sukses yang teks akhirnya refusal diarahkan lewat ladder content-filter (`agent/content_filter_policy.py`, `agent/cf_paraphrase.py`): refusal terdeteksi di `loop.py`, retry paraphrase terbatas (maks 4 percobaan per iterasi) menjalankan ulang permintaan, dan jawaban non-refusal menggantikan refusal |
 | Model berputar di tool yang sama | Cap iterasi mengakhiri turn; jawaban parsial difinalkan oleh `_finalize_answer_text()` alih-alih dibuang |
 | Tool melempar error | Error ditangkap ke hasil tool dan dikembalikan ke model, yang bisa mengoreksi arah di iterasi berikutnya |
 | Owner mengirim pesan kedua di tengah turn | `ws_hub._tasks` sudah memegang task berjalan untuk sesi itu, jadi pesan kedua ditolak alih-alih berlomba |
