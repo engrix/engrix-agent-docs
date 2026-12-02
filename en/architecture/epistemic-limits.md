@@ -87,6 +87,21 @@ Benchmark and capability claims need a coarser split than `primary` and `seconda
 
 A claim that survives only in the vendor column is a marketing claim. A claim that appears in all three, with the same numbers, is a measurement. The engine currently collapses all four columns into `secondary`.
 
+## Biases that do not come from a source
+
+The sections above treat wrongness as a property of the material the agent reads. Most wrongness is not. A model can read ten correct sources and still produce a wrong answer, because the failure happens in how it weighs them.
+
+| Bias | How it shows up | Measured by the engine |
+|---|---|---|
+| Agreement | The model tends to confirm what the owner asserts, more so when the assertion is stated with confidence | No |
+| Frequency | A claim repeated often in training data is more natural to generate than a rare true one, so common misconceptions survive retrieval | No |
+| Calibration | Asking the model how confident it is returns a generated number, not a measured error rate | No |
+| Self-consistency | Sampling one model several times and taking the majority measures internal agreement, not correctness | No |
+| Anchoring | The first source retrieved shapes how later sources are read, so retrieval order changes the answer | No |
+| Selection | Search returns what ranks, not what is representative. Five results sample the ranking, not the literature | Partly, through domain counts |
+
+None of these are fixed by better retrieval. Retrieval changes the input. These biases live in the part that reads the input.
+
 ## What this means for a reader of this repository
 
 The badge on a search result is a domain count, not a truth verdict. It can tell you that several hostnames mentioned the same thing. It cannot tell you whether they are independent, current, or describing a measurement rather than repeating a claim.

@@ -87,6 +87,21 @@ Klaim soal benchmark dan kemampuan butuh pembagian yang lebih kasar daripada `pr
 
 Klaim yang hanya hidup di kolom vendor adalah klaim pemasaran. Klaim yang muncul di ketiga kolom dengan angka yang sama adalah pengukuran. Engine saat ini meruntuhkan keempat kolom itu menjadi `secondary`.
 
+## Bias yang bukan berasal dari sumber
+
+Bagian di atas memperlakukan kesalahan sebagai sifat bahan yang dibaca agent. Sebagian besar kesalahan bukan begitu. Model bisa membaca sepuluh sumber yang benar dan tetap menghasilkan jawaban salah, karena kegagalannya terjadi saat ia menimbang sumber-sumber itu.
+
+| Bias | Bentuk kemunculannya | Diukur engine |
+|---|---|---|
+| Kesepakatan | Model cenderung membenarkan apa yang dinyatakan owner, terutama bila dinyatakan dengan yakin | Tidak |
+| Frekuensi | Klaim yang sering berulang di data training lebih wajar dihasilkan daripada kebenaran yang langka, sehingga miskonsepsi populer bertahan melewati retrieval | Tidak |
+| Kalibrasi | Menanyakan seberapa yakin model mengembalikan angka yang ia hasilkan, bukan tingkat kesalahan yang terukur | Tidak |
+| Konsistensi diri | Mengambil sampel satu model berkali-kali lalu memakai mayoritas mengukur kesepakatan internal, bukan kebenaran | Tidak |
+| Penjangkaran | Sumber pertama yang diambil membentuk cara sumber berikutnya dibaca, sehingga urutan retrieval mengubah jawaban | Tidak |
+| Seleksi | Pencarian mengembalikan yang berperingkat, bukan yang representatif. Lima hasil adalah sampel peringkat, bukan sampel literatur | Sebagian, lewat hitungan domain |
+
+Tidak satu pun dari ini diperbaiki oleh retrieval yang lebih baik. Retrieval mengubah masukan. Bias-bias ini berada di bagian yang membaca masukan itu.
+
 ## Artinya bagi pembaca repositori ini
 
 Badge pada hasil pencarian adalah hitungan domain, bukan putusan kebenaran. Badge itu bisa memberi tahu bahwa beberapa hostname menyebut hal yang sama. Badge itu tidak bisa memberi tahu apakah mereka independen, mutakhir, atau sedang menjelaskan pengukuran alih-alih mengulang klaim.
