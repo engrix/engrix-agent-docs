@@ -1,16 +1,16 @@
 # System Overview
 
-## The question
+## What this is
 
-> *What happens when an agent like this runs for eight hours straight — does it hold together, or does every piece eventually need babysitting?*
+A local-first engineering agent. One FastAPI backend process serves one React frontend, and an optional Electron shell reuses that same frontend as an always-on-top desktop copilot. It runs on Windows, on the owner's machine, and it is in daily use.
 
-That question drove every decision on this page. A one-off demo script is easy; a system that still makes correct choices at hour eight — with a compressed context, dozens of opened tool drawers, and three side quests from earlier in the session — is an architecture problem.
+The design question that shaped it: what happens when a system like this runs for eight hours straight? A one-off demo script is easy. A system that still makes correct decisions at hour eight, with a compressed context, dozens of open tool drawers, and three side quests from earlier in the session, is an architecture problem.
 
-Engrix Agent is a local-first engineering agent: one FastAPI backend process, one React frontend served by that process, and an optional Electron shell that reuses the same frontend as an always-on-top desktop copilot. It runs on Windows — the deployment target is the owner's machine — and every hard number on these pages is measured from the live source tree by `scripts/verify_docs_claims.py`, which fails when a document drifts from the code.
+Every hard number on these pages is measured from the live source tree by `scripts/verify_docs_claims.py`, which fails when a document drifts from the code.
 
 ## Why the folders are separated
 
-The engine is a Python package (`engrix/`) with a strict one-way layering. Each folder answers one question, and higher layers may depend on lower ones — never the reverse:
+The engine is a Python package (`engrix/`) with a strict one-way layering. Each folder answers one question, and higher layers may depend on lower ones, never the reverse:
 
 ```
 engrix/
@@ -35,12 +35,12 @@ engrix/
 └── main.py          FastAPI entry point (app assembly only)
 ```
 
-The separation is not aesthetics — it is the maintenance contract:
+The separation is a maintenance contract, not a style preference:
 
 - **`agent/` may call `memory/`, never `storage/` directly.** Storage details cannot leak into orchestration logic.
 - **`memory/` owns the domain, `storage/` owns the mechanics.** Swapping a storage engine means touching one layer, not twenty call sites.
-- **`transport/` owns HTTP and sockets; `app/` owns what a turn means.** A route handler parses a request and delegates — it never contains agent logic.
-- **`bootstrap/` is the only place that knows how pieces connect.** Every other module can be imported and tested in isolation.
+- **`transport/` owns HTTP and sockets; `app/` owns what a turn means.** A route handler parses a request and delegates. It never contains agent logic.
+- **`bootstrap/` is the only place that knows how the pieces connect.** Every other module can be imported and tested in isolation.
 
 ## One process, many surfaces
 
@@ -57,7 +57,7 @@ flowchart LR
         TR["transport/ routes + ws_hub"]
         APP["app/ conversation"]
         A["agent/ orchestration loop"]
-        T["tools/ 26 drawers"]
+        T["tools/ 27 drawers"]
         SA["subagent/ child runs"]
         MEM["memory/ + storage/ + knowledge/"]
     end
@@ -79,13 +79,13 @@ flowchart LR
     T --> externals
 ```
 
-The browser gets the full workspace; the Electron copilot loads the identical build with a query flag (`?ui=desktop`), so all UI modes share one codebase and one dist.
+The browser gets the full workspace. The Electron copilot loads the identical build with a query flag (`?ui=desktop`), so all UI modes share one codebase and one dist.
 
 ## The transport split, and why it happened
 
-`main.py` used to be a single file holding every route. It is now app assembly only: it creates the FastAPI instance, mounts static directories, and includes one router per domain. The routes themselves live in `transport/routes/`, one module per domain — sessions, filesystem, publications, realtime, subagents, recording, and so on.
+`main.py` used to hold every route. It is now app assembly only: it creates the FastAPI instance, mounts static directories, and includes one router per domain. The routes live in `transport/routes/`, one module per domain for sessions, filesystem, publications, realtime, subagents, recording, and the rest.
 
-This is worth stating plainly because it is the difference between a document that describes an intention and one that describes a system: the split is not planned here, it is shipped. `main.py` keeps a single route of its own — the catch-all that serves the frontend — and everything else arrives through `app.include_router()`.
+This matters because it separates a system from an intention. The split shipped. `main.py` keeps a single route of its own, the catch-all that serves the frontend, and everything else arrives through `app.include_router()`. Today that is 53 route handlers across 13 domain modules, with `main.py` at 515 lines.
 
 ## Stack
 
@@ -99,8 +99,10 @@ This is worth stating plainly because it is the difference between a document th
 
 ## Alternatives considered
 
-- **Microservices** (backend split into services) — rejected: the agent needs shared in-process state (registry, drawer state, memory) and single-machine deployment; splitting buys distributed-systems problems no one here has.
-- **PostgreSQL first** — rejected for now: a single writer with embedded SQLite in WAL mode covers the load; the storage layer isolates the swap decision (see [dual storage](../decisions/005-dual-storage.md)).
-- **Vector-only memory** — rejected: semantic recall cannot reproduce exact facts; mechanical extraction and vector search solve different modes of forgetting, so both stay.
+**Microservices.** Rejected. The agent needs shared in-process state (registry, drawer state, memory) and single-machine deployment. Splitting it buys distributed-systems problems nobody here has.
 
-Next: [Tool System](tool-system.md) — the part that makes an agent able to drive hundreds of tools coherently.
+**PostgreSQL first.** Rejected for now. A single writer with embedded SQLite in WAL mode covers the load, and the storage layer isolates the swap decision. See [dual storage](../decisions/005-dual-storage.md).
+
+**Vector-only memory.** Rejected. Semantic recall cannot reproduce exact facts. Mechanical extraction and vector search solve different modes of forgetting, so both stay.
+
+Next: [Tool System](tool-system.md).

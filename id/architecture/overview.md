@@ -1,16 +1,16 @@
 # Ikhtisar Sistem
 
-## Pertanyaannya
+## Ini apa
 
-> *Apa yang terjadi kalau agent seperti ini jalan delapan jam nonstop — masih utuh, atau tiap bagian akhirnya butuh ditungguin?*
+Agent engineering local-first. Satu proses backend FastAPI melayani satu frontend React, dan shell Electron opsional memakai ulang frontend yang sama sebagai copilot desktop always-on-top. Jalan di Windows, di mesin owner, dan dipakai harian.
 
-Pertanyaan itu yang menggerakkan setiap keputusan di halaman ini. Skrip demo sekali jalan itu gampang; sistem yang masih mengambil keputusan benar di jam kedelapan — dengan konteks terkompresi, puluhan laci tool yang sudah terbuka, dan tiga side quest dari awal sesi — itu masalah arsitektur.
+Pertanyaan desain yang membentuknya: apa yang terjadi kalau sistem seperti ini jalan delapan jam nonstop? Skrip demo sekali jalan itu gampang. Sistem yang masih mengambil keputusan benar di jam kedelapan, dengan konteks terkompresi, puluhan laci tool terbuka, dan tiga side quest dari awal sesi, itu masalah arsitektur.
 
-Engrix Agent adalah agent engineering local-first: satu proses backend FastAPI, satu frontend React yang dilayani proses itu, dan shell Electron opsional yang memakai ulang frontend yang sama sebagai copilot desktop always-on-top. Jalan di Windows — target deployment-nya mesin owner — dan setiap angka keras di halaman-halaman ini diukur dari source tree langsung oleh `scripts/verify_docs_claims.py`, yang gagal kalau dokumen melenceng dari kode.
+Setiap angka keras di halaman-halaman ini diukur dari source tree langsung oleh `scripts/verify_docs_claims.py`, yang gagal kalau dokumen melenceng dari kode.
 
 ## Kenapa foldernya dipisah
 
-Engine-nya paket Python (`engrix/`) dengan layering satu arah yang ketat. Tiap folder menjawab satu pertanyaan, dan layer atas boleh bergantung ke layer bawah — tidak pernah sebaliknya:
+Engine-nya paket Python (`engrix/`) dengan layering satu arah yang ketat. Tiap folder menjawab satu pertanyaan, dan layer atas boleh bergantung ke layer bawah, tidak pernah sebaliknya:
 
 ```
 engrix/
@@ -35,11 +35,11 @@ engrix/
 └── main.py          entry point FastAPI (hanya perakitan app)
 ```
 
-Pemisahannya bukan estetika — itu kontrak perawatan:
+Pemisahannya kontrak perawatan, bukan preferensi gaya:
 
 - **`agent/` boleh memanggil `memory/`, tidak pernah `storage/` langsung.** Detail storage tidak boleh bocor ke logika orkestrasi.
 - **`memory/` memiliki domain, `storage/` memiliki mekanik.** Mengganti engine storage berarti menyentuh satu layer, bukan dua puluh call site.
-- **`transport/` memiliki HTTP dan socket; `app/` memiliki arti sebuah turn.** Handler route mem-parse request lalu mendelegasikan — tidak pernah berisi logika agent.
+- **`transport/` memiliki HTTP dan socket; `app/` memiliki arti sebuah turn.** Handler route mem-parse request lalu mendelegasikan. Ia tidak pernah berisi logika agent.
 - **`bootstrap/` satu-satunya tempat yang tahu bagaimana bagian-bagian tersambung.** Modul lain bisa diimpor dan dites terisolasi.
 
 ## Satu proses, banyak permukaan
@@ -57,7 +57,7 @@ flowchart LR
         TR["transport/ route + ws_hub"]
         APP["app/ percakapan"]
         A["agent/ loop orkestrasi"]
-        T["tools/ 26 laci"]
+        T["tools/ 27 laci"]
         SA["subagent/ child run"]
         MEM["memory/ + storage/ + knowledge/"]
     end
@@ -79,13 +79,13 @@ flowchart LR
     T --> externals
 ```
 
-Browser dapat workspace penuh; Electron copilot memuat build identik dengan flag query (`?ui=desktop`), jadi semua mode UI berbagi satu codebase dan satu dist.
+Browser dapat workspace penuh. Electron copilot memuat build identik dengan flag query (`?ui=desktop`), jadi semua mode UI berbagi satu codebase dan satu dist.
 
 ## Pemisahan transport, dan kenapa itu terjadi
 
-`main.py` dulu satu file besar yang memuat semua route. Sekarang isinya hanya perakitan app: membuat instance FastAPI, mount direktori statis, dan menyertakan satu router per domain. Route-nya sendiri tinggal di `transport/routes/`, satu modul per domain — sesi, filesystem, publikasi, realtime, subagent, recording, dan seterusnya.
+`main.py` dulu memuat semua route. Sekarang isinya hanya perakitan app: membuat instance FastAPI, mount direktori statis, dan menyertakan satu router per domain. Route-nya tinggal di `transport/routes/`, satu modul per domain untuk sesi, filesystem, publikasi, realtime, subagent, recording, dan sisanya.
 
-Ini perlu dinyatakan terang karena inilah bedanya dokumen yang menjelaskan niat dan dokumen yang menjelaskan sistem: pemisahan ini bukan rencana di halaman ini, tapi sudah dikirim. `main.py` menyisakan satu route miliknya sendiri — catch-all yang melayani frontend — dan sisanya masuk lewat `app.include_router()`.
+Ini penting karena memisahkan sistem dari niat. Pemisahan itu sudah dikirim. `main.py` menyisakan satu route miliknya sendiri, catch-all yang melayani frontend, dan sisanya masuk lewat `app.include_router()`. Hari ini itu 53 route handler di 13 modul domain, dengan `main.py` setebal 515 baris.
 
 ## Stack
 
@@ -99,8 +99,10 @@ Ini perlu dinyatakan terang karena inilah bedanya dokumen yang menjelaskan niat 
 
 ## Alternatif yang dipertimbangkan
 
-- **Microservices** (backend dipecah jadi beberapa service) — ditolak: agent butuh state in-process bersama (registry, state laci, memory) dan deployment satu mesin; memecahnya cuma membeli masalah sistem terdistribusi yang tidak ada siapa-siapa di sini.
-- **PostgreSQL dulu** — ditolak untuk sekarang: satu writer dengan SQLite embedded mode WAL sudah menutup bebannya; layer storage mengisolasi keputusan penggantian (lihat [dual storage](../decisions/005-dual-storage.md)).
-- **Memory vector-only** — ditolak: recall semantik tidak bisa mereproduksi fakta persis; ekstraksi mekanis dan pencarian vektor memecahkan mode lupa yang berbeda, jadi keduanya tetap ada.
+**Microservices.** Ditolak. Agent butuh state in-process bersama (registry, state laci, memory) dan deployment satu mesin. Memecahnya hanya membeli masalah sistem terdistribusi yang tidak ada siapa-siapa di sini.
 
-Lanjut: [Sistem Tool](tool-system.md) — bagian yang membuat agent mampu mengemudikan ratusan tool secara koheren.
+**PostgreSQL dulu.** Ditolak untuk sekarang. Satu writer dengan SQLite embedded mode WAL sudah menutup bebannya, dan layer storage mengisolasi keputusan penggantian. Lihat [dual storage](../decisions/005-dual-storage.md).
+
+**Memory vector-only.** Ditolak. Recall semantik tidak bisa mereproduksi fakta persis. Ekstraksi mekanis dan pencarian vektor memecahkan mode lupa yang berbeda, jadi keduanya tetap ada.
+
+Lanjut: [Sistem Tool](tool-system.md).

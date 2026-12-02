@@ -1,56 +1,62 @@
 # Sistem Tool
 
-Fitur paling menentukan dari Engrix Agent: permukaan tool yang besar dan terdaftar eksplisit di balik sistem laci, jadi prompt per-request tetap kecil seberapa besar pun inventarisnya tumbuh. Aritmatikanya tutup persis: `ter-register = terkategori + always-on + 1 meta-tool` — `open_tool_category`, si pembuka laci itu sendiri, sengaja di luar kategori. Setiap angka di halaman ini diukur dari registry hidup oleh `scripts/verify_docs_claims.py`; dokumen ini menggagalkan gate-nya sendiri kalau melenceng.
+Engine ini mendaftarkan 557 tool. Model tidak pernah melihat semuanya sekaligus, dan batasan itu justru inti desainnya.
 
-## Pertanyaannya
+Aritmetikanya tutup persis: `ter-register = terkategori + always-on + 1 meta-tool`. `open_tool_category`, si pembuka laci itu sendiri, sengaja berada di luar kategori. Setiap angka di halaman ini diukur dari registry hidup oleh `scripts/verify_docs_claims.py`, yang menggagalkan dokumen ini kalau angkanya melenceng.
 
-> *Bagaimana agent bisa memakai ratusan tool tanpa bingung — dan memilih yang benar?*
+## Masalah dengan dua jawaban yang paling jelas
 
-Pendekatan naif gagal di skala ini. Memasukkan setiap schema tool ke setiap request membuat prompt membengkak dan model tenggelam: nama yang mirip saling melebur, kualitas pemilihan turun, biaya token meledak. Menyembunyikan tool dari model sama sekali juga tidak bisa — ia tidak tahu apa yang tersedia.
+Masukkan setiap schema tool ke setiap request, dan prompt membengkak sampai kualitas pemilihan runtuh: nama yang mirip saling melebur, model memilih `read_*` yang salah, dan biaya token tumbuh mengikuti besar inventaris, bukan besar task.
 
-## Solusinya: sistem laci tiga lapis
+Sembunyikan seluruh tool, dan model tidak tahu tool itu ada. Ia akan memakai perintah shell generik padahal ada tool khusus yang lebih aman dan lebih murah.
 
-Tool disusun seperti perpustakaan fisik — katalognya selalu terlihat, tapi lo cuma membawa rak yang lo butuh:
+Engine butuh pilihan ketiga: tampilan kecil yang besarnya tetap, tapi tetap memberi tahu model semua yang tersedia.
+
+## Tiga lapis
+
+Katalognya selalu terlihat; hanya rak yang dibutuhkan yang dibawa.
 
 | Lapis | Apa itu | Jumlah |
 |---|---|---|
-| **Always-on** | Tool planning, search, dan manajemen-diri yang tiap request butuhin | 17 |
-| **Kategori** | Laci-lacinya — dibuka eksplisit pas task butuh | 26 |
-| **Subdomain** | Laci di dalam laci — subset dari kategori besar | 55 |
+| **Always-on** | Tool planning, search, dan manajemen-diri yang dibutuhkan setiap request | 17 |
+| **Kategori** | Lacinya, dibuka eksplisit saat task membutuhkannya | 27 |
+| **Sub-domain** | Laci di dalam laci, untuk kategori terbesar | 55 |
 
-Subdomain-nya tidak disebar tipis: ia ada untuk sembilan kategori yang cukup besar untuk membutuhkannya — `github` (12), `docker` (8), `vps` (7), `security` (6), `desktop_control` (6), `browser` (5), `design` (5), `device_control` (3), `telethon` (3).
+Sub-domain ada untuk sembilan kategori yang cukup besar untuk membutuhkannya: `github` (12), `docker` (8), `vps` (7), `security` (6), `desktop_control` (6), `browser` (5), `design` (5), `device_control` (3), `telethon` (3).
 
 Tampilan per-request tetap datar seberapa dalam pun inventarisnya:
 
 ```
 tiap request ──▶ [ always-on: 17 tool ]
-                 [ menu: 26 nama kategori + jumlah + contoh trigger ]   ◀── kecil, statis
+                 [ menu: 27 nama kategori + jumlah + trigger ]   ◀── kecil, statis
                           │
         model memilih berdasarkan niat, satu panggilan:  open_tool_category("github")
                           │
                           ▼
         sisa sesi ──▶ [ laci github: 83 schema penuh ]  ◀── dimuat sekali
-                      [ opsi subdomain: repo_code (16) · pr (3) · … ]
+                      [ opsi sub-domain: repo_code (16) · pr (3) · … ]
 ```
 
-Saat task dimulai, model melihat menu ringkas: nama kategori, jumlah tool, dan contoh trigger pendek. Membuka kategori (`open_tool_category`) memuat schema penuh laci itu dan instruksi pemakaian detail **untuk sisa sesi** — tidak perlu dibuka ulang. Shortcut keluarga (`code_workspace`) membuka lima laci terkait kode sekaligus untuk sesi engineering berat.
+Saat task dimulai, model membaca menu ringkas: nama kategori, jumlah tool, dan contoh trigger pendek. Membuka kategori memuat schema penuh laci itu beserta aturan pemakaian detail untuk sisa sesi, jadi tidak perlu dibuka ulang. Shortcut keluarga (`code_workspace`) membuka lima laci terkait kode sekaligus untuk sesi engineering berat.
 
-Lacinya sengaja tidak seimbang, karena kerja nyata juga tidak seimbang: `github` (83) dan `vps` (48) adalah ekosistem, sementara `code_search` (2) dan `debugger` (3) bersifat bedah. Satu keluarga `code_exec` dipecah jadi enam laci granular justru supaya "gue cuma mau jalanin pytest" tidak menyeret terminal + kernel + LSP + operasi file sekaligus.
+Lacinya sengaja tidak seimbang karena kerja nyata juga tidak seimbang. `github` (83) dan `vps` (48) adalah ekosistem; `code_search` (2) dan `debugger` (3) bersifat bedah. Satu keluarga `code_exec` dipecah menjadi enam laci granular supaya "jalankan pytest" tidak menyeret terminal, kernel, LSP, dan operasi file sekaligus.
 
-## Disiplin pemilihan
+## Menjaga pemilihan tetap presisi
 
-Tiga mekanisme menjaga pemilihan tetap presisi:
+Tiga mekanisme yang mengerjakannya.
 
-1. **Routing eksplisit, bukan pencarian kemiripan.** Model *memilih* kategori berdasarkan nama lewat router berbasis aturan. Tidak ada retrieval embedding yang menebak "tool mana yang mungkin relevan" — model menalar soal niat, dan router me-resolve persis apa yang diminta.
-2. **Pengelompokan berdasarkan pemakaian nyata, bukan nama.** Kategori mencerminkan bagaimana kerja benar-benar terjadi: GitHub + Gist berbagi satu laci (ekosistem sama), sementara git *lokal* dan GitHub *remote* sengaja dipisah (domain berbeda, tidak pernah dicampur).
-3. **Peredupan hot/cold.** Kategori yang tidak dipakai selama 3 task terakhir kehilangan deskripsi penuhnya dari menu statis (hanya nama dan contoh yang tersisa) — payload always-on tetap kecil, dan deskripsi penuh masuk lagi hanya saat kategori itu jadi hot.
+**Routing eksplisit, bukan pencarian kemiripan.** Model memilih kategori berdasarkan nama lewat router berbasis aturan. Tidak ada layer embedding yang menebak tool mana yang mungkin relevan. Model menalar soal niat, dan router me-resolve persis apa yang diminta.
 
-## Kenapa tool-nya bisa dipercaya
+**Pengelompokan berdasarkan pemakaian nyata, bukan penamaan.** Kategori mengikuti bagaimana kerja benar-benar terjadi: GitHub dan Gist berbagi satu laci karena ekosistemnya sama, sementara git lokal dan GitHub remote sengaja dipisah karena domainnya berbeda dan mencampurnya menghasilkan panggilan yang salah.
 
-Registry adalah kontrak yang diverifikasi, bukan konvensi. `scripts/check_registry_sync.py` membandingkan definisi kategori dengan apa yang benar-benar ter-register saat import dan **gagal keras** pada ghost (didefinisikan tapi tidak ter-register), tool hilang, drift always-on, dan duplikat. `scripts/check_contracts.py` memperluas gagasan yang sama ke literal kategori, subdomain, dan set always-on, dengan self-test yang membuktikan gate-nya memang bisa gagal.
+**Peredupan hot/cold.** Kategori yang tidak dipakai selama tiga task kehilangan deskripsi penuhnya dari menu statis; nama dan contoh trigger tetap ada. Payload always-on tetap kecil, dan deskripsi penuh kembali hanya saat kategori itu aktif lagi.
 
-Ini bukan formalitas. Sejarah yang melahirkannya spesifik: lima insiden terpisah di mana satu kategori tool hilang dari jangkauan agent karena satu import paket terlupa. Tidak ada yang crash — tool-nya cuma diam-diam berhenti ada bagi model. Hilang tanpa suara adalah mode kegagalan terburuk sebuah agent, dan gate ini ada untuk membuatnya berisik.
+## Kenapa inventarisnya bisa dipercaya
 
-Setiap penambahan melewati protokol registrasi empat titik yang eksplisit — lihat [keputusan registry](../decisions/003-explicit-tool-registry.md).
+Registry adalah kontrak yang diverifikasi. `scripts/check_registry_sync.py` membandingkan definisi kategori dengan apa yang benar-benar ter-register saat import, lalu gagal keras pada ghost (didefinisikan tapi tidak ter-register), tool hilang, drift always-on, dan duplikat. `scripts/check_contracts.py` menerapkan gagasan yang sama ke literal kategori, sub-domain, dan set always-on, dengan self-test yang membuktikan gate-nya memang bisa gagal.
 
-Lanjut: [Memory Berlapis](memory.md) — bagaimana agent tidak pernah kehilangan benang.
+Ini bukan formalitas. Lima insiden terpisah melahirkannya: satu kategori tool hilang dari jangkauan agent karena satu import paket terlupa. Tidak ada yang crash. Tool-nya hanya diam-diam berhenti ada bagi model, dan itu mode kegagalan terburuk sebuah agent, jadi gate ini ada untuk membuatnya berisik.
+
+Setiap penambahan melewati protokol registrasi empat titik yang eksplisit, terdokumentasi di [keputusan registry](../decisions/003-explicit-tool-registry.md).
+
+Lanjut: [Memory Berlapis](memory.md).

@@ -1,72 +1,91 @@
-# Engrix Agent — Architecture Portfolio
+# Engrix Agent
 
-**Engrix Agent** is a self-hosted, single-owner AI engineering agent that plans, executes, and verifies real work on a real machine: an explicitly registered tool surface behind a drawer system, layered memory that survives context compression, sub-agents judged by mechanical evidence rather than their own reports, and four UI surfaces — from a full workspace to an always-on-top desktop copilot.
+A self-hosted AI engineering agent that runs on one machine and does real work on it: 557 tools behind an on-demand loading scheme, layered memory that survives context compression, sub-agents judged by counters instead of their own prose, and one React build rendered as four different interfaces.
 
-## See it run
+This repository documents how the system is built and why. The engine source stays private; the architecture, the measurements, and the recorded evidence of it running are what is published here.
 
-An unedited screen recording of one real task (research across three source types → synthesis → terminal execution → Excel deliverable), captured by the agent's own screen-recorder:
+## The system, measured
 
-[![Engrix Agent — live task demo](assets/demo-preview.jpg)](https://engrix.github.io/engrix-agent-docs/)
+| | |
+|---|---|
+| Tool surface | 557 registered tools across 27 categories, 55 sub-domains, 13 always-on |
+| Engine | 124,485 lines of Python across 335 files |
+| Frontend | 40,134 lines of TypeScript and CSS across 112 files |
+| Tests | 27,362 lines across 99 test files |
+| HTTP surface | 53 route handlers in 13 domain modules; `main.py` is 515 lines of assembly |
+| Sub-agents | 13 division contracts, each with its own tool pool and read-only fence |
+| Interfaces | Full workspace, 380px copilot panel, browser bubble, always-on-top desktop window |
 
-▶ **[Watch the demo video](https://engrix.github.io/engrix-agent-docs/)** — 8m34s, no audio, 1× speed. Recorded by pressing the in-app record button; that button is itself one of the agent's tools.
+Every number above is read from the live engine source by [`scripts/verify_docs_claims.py`](scripts/verify_docs_claims.py). If the engine moves and this page does not, the script fails.
 
-## What it looks like
+## The agent at work
 
-One frontend build, four surfaces — the full workspace, a 380px floating panel, and a one-button bubble in the browser; the same build inside an always-on-top Electron window:
+The full workspace while a task is running. Not a mockup: this is the interface the owner works in.
 
-| Full workspace | Copilot panel | Bubble |
-|---|---|---|
-| ![Full workspace](assets/ui-full.jpg) | ![Copilot panel](assets/ui-panel.jpg) | ![Bubble](assets/ui-bubble.jpg) |
+![Engrix Agent executing a task](assets/agent-working.png)
 
-The engine's repository at the same moment — the portfolio documents this system; the code itself stays private (a deliberate choice, explained under Safety):
+The same window before a task begins:
 
-![Repository structure](assets/repo-structure.png)
+![Engrix Agent at chat start](assets/chat-start.png)
 
-## What you are looking at
+## An unedited task, start to finish
 
-- **[System overview](en/architecture/overview.md)** — why the engine is one process, and why its folders are separated by a one-way dependency contract
-- **[The flow of one turn](en/architecture/flow.md)** — the actual path a message takes, hop by hop, with the real module and function names
-- **[The tool system](en/architecture/tool-system.md)** — how one agent drives a large tool surface coherently (catalog → drawer → full schema, loaded once)
-- **[Layered memory](en/architecture/memory.md)** — how compression keeps the core of a task instead of the noise
-- **[Sub-agents](en/architecture/subagents.md)** — thirteen division contracts, and why a child is judged by its evidence counters instead of its summary
-- **[Interfaces](en/architecture/interfaces.md)** — four UI surfaces from one build, and everything the agent can reach
-- **[Design decisions](en/decisions/001-one-process-architecture.md)** — 9 ADRs, each opened by the question that forced it
-- **[Roadmap](en/roadmap.md)** — shipped, partial, and not-yet, stated as-is
+Eight minutes and thirty-four seconds of one task, recorded by the agent's own screen recorder: research across three source types, synthesis, terminal execution, and an Excel deliverable. No cuts, no audio, no second take.
 
-## How the numbers on these pages stay true
+[![Watch the recording](assets/demo-poster.jpg)](https://engrix.github.io/engrix-agent-docs/)
 
-Every measured claim here is checked by `scripts/verify_docs_claims.py`, which reads the live engine source, measures the fact, and **fails the build** when a document disagrees with the code. It does not compare a document to another document — it compares a document to the registry, the file tree, and the route table.
+▶ **[Watch the recording](https://engrix.github.io/engrix-agent-docs/)** — 8m34s, 1× speed.
 
-That is a deliberate design choice, and it exists because the opposite happened: an earlier version of this checker printed `ALL CLAIMS MATCH` while the engine had moved on, because it asserted that a document *contained a particular tool count* rather than asserting that the count was still the right one. A gate that cannot fail is decoration. This one is tested by mutating a document and watching it go red.
+The recording button is itself one of the agent's tools. That is the pattern the whole system follows: the agent operates the same machine it runs on.
 
-## Safety and access
+## What makes this hard
 
-The tool inventory is deliberately broad (browsers, terminals, desktop control, remote servers, security-research pipelines), and that breadth is exactly why access is narrow by design.\n\n**The bind address is an enforced invariant, not a convention.** `WEB_HOST` must stay loopback (`127.0.0.1`, `localhost`, or `::1`); the server refuses to start on any other address, because the REST and WebSocket surfaces have no auth layer and the approve endpoint executes irreversible actions. That check lives in the config class and raises at startup, so a misconfiguration cannot run silently.\n\n**Write actions are staged as reviewable diffs.** Repository mutations, message sends, and destructive device operations build pending-approval entries with a diff preview, and a pull request is created without merging — merging needs a separate approval.\n\n**Auto-approve is on by default, and that is a deliberate owner decision.** `ENGRIX_AUTO_APPROVE` defaults to `1`, which executes staged proposals right after the tool succeeds so the model sees the result in the same turn instead of waiting in a UI queue. This is a single-owner system where the owner is also the operator; the tradeoff is stated here rather than hidden, and setting the variable to `0` restores the manual queue. Two guards stay active even with auto-approve on: the two-step confirmation for permanent browser-profile destruction, and the planning gate.
+Anyone can wire a language model to a shell. These are the four problems that decide whether the result survives a full working day.
 
-Sub-agents get a narrower surface than the parent, not a copy of it: each of the thirteen divisions declares its own tool pool, and read-only divisions are fenced per tool at the host rather than by instruction in a prompt.
+**A tool surface that outgrows the prompt.** Dumping 557 tool schemas into every request makes the model drown: similar names blur, selection quality drops, cost climbs. Hiding them means the model cannot know what exists. The engine keeps a compact catalog in every request and loads a category's full schemas only when the model asks for it by name. Routing is explicit, never similarity search. Read [the tool system](en/architecture/tool-system.md).
 
-The code stays private not because there is something to hide but because it contains the details of a running personal system; the architecture, the decisions, and the recorded evidence of it working are what this repository publishes.
+**Memory that compresses without losing the task.** A chat history that grows until the model forgets its own opening is useless for hour-long sessions. Compaction here is read-time only: the database keeps the full tool output, and the model reads a bounded version of it. A structured task-context block is injected on every turn, so the agent always knows which task is active and which step it is on. Read [layered memory](en/architecture/memory.md).
 
-## Origin
+**Parallel workers whose output can be trusted.** A child agent that reports "done" without evidence converts *unchecked* into *checked*, which is the one failure a verification-driven agent cannot afford. Every child run is measured mechanically: tool calls, verification calls, edits, iterations. A run that claims success with zero verification is labelled unverified, whatever its prose says. Read [sub-agents](en/architecture/subagents.md).
 
-This project did not start as an architecture exercise. It started with three questions:
+**Four interfaces without four codebases.** The workspace, the floating panel, the bubble, and the desktop copilot are one build. A single store writes a `data-ui-mode` attribute that CSS reads, so switching surfaces never unmounts React and never drops a stream. Read [interfaces](en/architecture/interfaces.md).
 
-> *"How do I make my work easier? How do I work more efficiently? How do I cut my workload by ~80%?"*
+## How the claims stay honest
 
-The answer became an assistant that can do everything, run anywhere, and never lose the thread of what it is doing — even after hours of continuous work inside one task.
+`scripts/verify_docs_claims.py` reads the engine source, measures each fact, and asserts the measured value appears in the document that cites it. It compares documents to the registry, the file tree, and the route table, never to another document.
+
+The gate has its own history worth stating. An earlier version printed `ALL CLAIMS MATCH` while the engine had moved on, because it asserted a document *contained* a hardcoded string rather than asserting that string was still correct. A later version crashed before finishing. Both are fixed, and the failure mode is now explicit: a claim that cannot be measured is not published as a claim.
+
+The engine's own test suite is not quoted here. That number belongs to the engine repository's CI, changes with every commit, and a portfolio that quotes it is quoting a measurement it cannot keep current.
 
 ## Status
 
-Running in daily production on the owner's machine. What is shipped, what is partial, and what is still on the drawing board is stated honestly in the [roadmap](en/roadmap.md) — nothing on this page is aspirational.
+| Area | State |
+|---|---|
+| Agent loop, tool registry, memory, sub-agents | Running in daily use |
+| Four UI surfaces including desktop copilot | Shipped |
+| Screen recording, portable packaging | Shipped |
+| Contract gates on tools, routes, and docs | Shipped |
+| Capture engine analysis, richer desktop overlay, live Office control | Not built |
+
+The [roadmap](en/roadmap.md) carries the same table with the reasoning behind each gap. Nothing on this page is aspirational.
+
+## Security posture
+
+A tool surface this broad is only defensible if access is narrow by construction. `WEB_HOST` must stay loopback (`127.0.0.1`, `localhost`, or `::1`); the server refuses to start on any other address, because the REST and WebSocket surfaces carry no auth layer and the approval endpoint executes irreversible actions. That check lives in the config class and raises at startup.
+
+Write actions stage as reviewable diffs with an approval step. `ENGRIX_AUTO_APPROVE` defaults to `1`, which executes staged proposals immediately so the model sees the result in the same turn; this is a single-owner system where the owner is also the operator, and setting the variable to `0` restores the manual queue. Sub-agents get a narrower surface than the parent: each division declares its own tool pool, and read-only divisions are fenced per tool at the host rather than by instruction in a prompt.
+
+The source stays private because it contains the details of a running personal system, not because there is something to hide.
 
 ## Documentation
 
-Two languages, same content:
+Two languages, identical content:
 
 | Section | English | Indonesian |
 |---|---|---|
-| System overview, flow, tool system, memory, sub-agents, interfaces | [en/architecture/](en/architecture/overview.md) | [id/architecture/](id/architecture/overview.md) |
-| Design decisions (ADR, problem → solution) | [en/decisions/](en/decisions/001-one-process-architecture.md) | [id/decisions/](id/decisions/001-one-process-architecture.md) |
-| Roadmap & honest status | [en/roadmap.md](en/roadmap.md) | [id/roadmap.md](id/roadmap.md) |
+| Overview, flow, tools, memory, sub-agents, interfaces | [en/architecture/](en/architecture/overview.md) | [id/architecture/](id/architecture/overview.md) |
+| Design decisions, one problem per record | [en/decisions/](en/decisions/001-one-process-architecture.md) | [id/decisions/](id/decisions/001-one-process-architecture.md) |
+| Roadmap and current gaps | [en/roadmap.md](en/roadmap.md) | [id/roadmap.md](id/roadmap.md) |
 
-Start here if you only read one page: **[the flow of one turn](en/architecture/flow.md)** — what actually happens between a sentence and a tool call. Then **[the tool system](en/architecture/tool-system.md)** — how an agent drives hundreds of tools without drowning in them.
+If you read one page, read [the flow of one turn](en/architecture/flow.md). It follows a single message through the real modules and function names, so every step can be checked against the source.

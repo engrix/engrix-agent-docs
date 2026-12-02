@@ -8,18 +8,17 @@ Two directions, both mandatory:
 A missing claim is a FAIL, not a skip -- if the source text drifts, this
 script must say so instead of quietly passing.
 
-WHY THIS FILE WAS REWRITTEN
----------------------------
-The previous version measured the live registry and then asserted that a
-document contained a hardcoded literal (``"459 tools"``). It printed
-``ALL CLAIMS MATCH`` while the engine had moved on, because the measured
-values were never compared to anything -- the check was
-"does the doc contain this string I typed here", not
-"is this string still the right number".
+WHAT THIS GATE COVERS, AND WHAT IT REFUSES TO COVER
+---------------------------------------------------
+It verifies architecture facts: the size and shape of the tool registry,
+the HTTP surface, the sub-agent divisions, and the existence of every
+module named in the architecture pages. Those move slowly and they are the
+claims a reader is most likely to check.
 
-A gate that cannot fail is decoration. Every assertion below now derives
-its expected value from a live measurement, so changing the engine without
-updating the docs turns this script red.
+It deliberately does NOT publish a pytest pass count. That number changes
+with every commit in the engine repository, it belongs to the engine's own
+CI, and a portfolio that quotes it is quoting a measurement it cannot keep
+current. A check asserts the roadmap contains no such number.
 
 Usage
 -----
@@ -33,7 +32,6 @@ Exit code 0 = every claim matches. Non-zero = at least one claim is stale.
 """
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -68,6 +66,22 @@ def read(rel):
     return (DOCS / rel).read_text(encoding="utf-8-sig")
 
 
+def published_docs():
+    """Every markdown file that ships with this repository.
+
+    ``docs/audit/`` is a gitignored local working zone: point-in-time audit
+    reports written against a specific engine commit. They are archives, so
+    measuring them against today's source would be a false failure -- and they
+    are never published, so a stale number there cannot mislead a reader.
+    """
+    for path in DOCS.rglob("*.md"):
+        rel = path.relative_to(DOCS)
+        if ".git" in path.parts or rel.parts[0] == "docs":
+            continue
+        yield path
+
+
+
 def measure():
     """Measure the live engine. Every value here is the ONLY source of truth."""
     import engrix.bootstrap  # noqa: F401  (side-effect: registers every tool)
@@ -79,6 +93,7 @@ def measure():
     categorized = sum(len(v.get("tools", [])) for v in categories.values())
     subdomains = getattr(tc, "SUBDOMAINS", {})
     sub_entries = sum(len(k) for k in subdomains.values() if isinstance(k, dict))
+    sub_sizes = {name: len(spec) for name, spec in subdomains.items() if isinstance(spec, dict)}
 
     main_py = SRC / "engrix" / "main.py"
     main_lines = len(main_py.read_text(encoding="utf-8", errors="replace").splitlines())
@@ -96,52 +111,45 @@ def measure():
     from engrix.subagent import contracts
     divisions = len(contracts.DIVISIONS)
 
+    def count_lines(root, suffixes):
+        files = [p for p in root.rglob("*") if p.is_file() and p.suffix in suffixes]
+        total = sum(len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+                    for p in files)
+        return len(files), total
+
+    backend_files, backend_loc = count_lines(SRC / "engrix", {".py"})
+    frontend_files, frontend_loc = count_lines(REPO / "frontend" / "src", {".ts", ".tsx", ".css"})
+    test_paths = [p for p in (REPO / "tests").rglob("test_*.py")]
+    test_loc = sum(len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+                   for p in test_paths)
+
     return {
         "tools": len(tools),
         "categories": len(categories),
         "always_on": len(tc.ALWAYS_ON_TOOLS),
         "categorized": categorized,
         "subdomains": sub_entries,
-        "subdomain_parents": len(subdomains),
+        "subdomain_parents": len(sub_sizes),
+        "subdomain_sizes": sub_sizes,
         "main_lines": main_lines,
         "route_decorators": route_decorators,
         "route_modules": route_modules,
         "divisions": divisions,
+        "division_names": sorted(contracts.DIVISIONS.keys()),
+        "backend_files": backend_files,
+        "backend_loc": backend_loc,
+        "frontend_files": frontend_files,
+        "frontend_loc": frontend_loc,
+        "test_files": len(test_paths),
+        "test_loc": test_loc,
     }
-
-
-def pytest_baseline():
-    """Run the engine suite with a clean addopts so the summary line appears.
-
-    pytest.ini already sets ``-q``; adding another ``-q`` makes pytest run in
-    ``-qq`` mode where the summary line is suppressed entirely. That is exactly
-    how this repository once reported ``0 passed`` for a suite that passes.
-
-    ``-rf`` reprints the FAILED ids so the caller can tell documented engine
-    debt apart from a brand-new failure.
-    """
-    try:
-        out = subprocess.run(
-            [sys.executable, "-m", "pytest", "-o", "addopts=", "--tb=no", "-q", "-rf"],
-            cwd=str(REPO),
-            capture_output=True,
-            text=True,
-            timeout=900,
-        )
-    except Exception as exc:  # noqa: BLE001
-        return None, f"pytest did not run: {exc}"
-    tail = (out.stdout or "") + (out.stderr or "")
-    match = re.search(r"(\d+) passed", tail)
-    if not match:
-        return None, f"no 'N passed' in pytest output (rc={out.returncode})"
-    failed = re.search(r"(\d+) failed", tail)
-    failed_ids = re.findall(r"FAILED ([^\s]+)", tail)
-    return int(match.group(1)), (failed.group(1) if failed else "0"), failed_ids
 
 
 print("=== measured from engine source ===")
 M = measure()
 for key, value in M.items():
+    if key in ("subdomain_sizes", "division_names"):
+        continue
     print(f"  {key} = {value}")
 
 print()
@@ -157,16 +165,26 @@ print("=== docs must state the MEASURED value ===")
 
 # --- README -------------------------------------------------------------
 readme = read("README.md")
-for label, needle, value in [
-    ("README tools", "registered tools", None),
-]:
-    pass  # placeholder removed; explicit checks below
-
 check(
-    "README does not hardcode a tool count it cannot verify",
-    not re.search(r"\b\d{3}\s+(?:registered\s+)?tools\b", readme),
-    "found a hardcoded tool count in README",
+    "README states the measured tool count",
+    f"{M['tools']} tools" in readme,
+    f"expected '{M['tools']} tools'",
 )
+check(
+    "README states the measured category count",
+    f"{M['categories']} categories" in readme,
+    f"expected '{M['categories']} categories'",
+)
+# Size figures are the easiest claim to let rot, so each one is compared to a
+# live count instead of being trusted because it was correct when written.
+for label, needle in [
+    ("backend lines", f"{M['backend_loc']:,} lines of Python"),
+    ("backend files", f"across {M['backend_files']} files"),
+    ("frontend lines", f"{M['frontend_loc']:,} lines of TypeScript and CSS"),
+    ("frontend files", f"across {M['frontend_files']} files"),
+    ("test lines", f"{M['test_loc']:,} lines across {M['test_files']} test files"),
+]:
+    check(f"README states measured {label}", needle in readme, f"expected '{needle}'")
 
 # --- en/architecture/tool-system.md -------------------------------------
 ts_en = read("en/architecture/tool-system.md")
@@ -187,37 +205,63 @@ check("id tool-system categories matches registry", f"| {M['categories']} |" in 
 check("id tool-system subdomains matches registry", f"| {M['subdomains']} |" in ts_id,
       f"expected '| {M['subdomains']} |'")
 
+# The subdomain breakdown is quoted per parent; every pair must match the live
+# registry, so adding or shrinking a subdomain set turns this red instead of
+# silently ageing into fiction.
+for doc_rel, text in (("en/architecture/tool-system.md", ts_en),
+                      ("id/architecture/tool-system.md", ts_id)):
+    missing = [f"`{name}` ({size})" for name, size in M["subdomain_sizes"].items()
+               if f"`{name}` ({size})" not in text]
+    check(f"{doc_rel} lists every subdomain parent with its live size", not missing,
+          f"not found: {missing}")
+
+# --- overview diagrams cite the drawer count ----------------------------
+for doc_rel in ("en/architecture/overview.md", "id/architecture/overview.md"):
+    text = read(doc_rel)
+    check(f"{doc_rel} drawer count in diagram matches registry",
+          f"tools/ {M['categories']} " in text,
+          f"expected 'tools/ {M['categories']} '")
+
 # --- roadmap ------------------------------------------------------------
 rm_en = read("en/roadmap.md")
 check("en roadmap main.py line count matches source",
-      f"`main.py` is now {M['main_lines']} lines" in rm_en,
-      f"expected 'main.py is now {M['main_lines']} lines'")
+      f"`main.py` is {M['main_lines']} lines" in rm_en,
+      f"expected 'main.py is {M['main_lines']} lines'")
 check("en roadmap route decorator count matches source",
-      f"{M['route_decorators']} route decorators" in rm_en,
-      f"expected '{M['route_decorators']} route decorators'")
+      f"{M['route_decorators']} route handlers" in rm_en,
+      f"expected '{M['route_decorators']} route handlers'")
 check("en roadmap route module count matches source",
       f"{M['route_modules']} domain modules" in rm_en,
       f"expected '{M['route_modules']} domain modules'")
-check("en roadmap no longer calls sub-agents a concept",
-      "Sub-agents helping the main agent" not in rm_en)
 
 rm_id = read("id/roadmap.md")
 check("id roadmap main.py line count matches source",
-      f"`main.py` sekarang {M['main_lines']} baris" in rm_id,
-      f"expected 'main.py sekarang {M['main_lines']} baris'")
+      f"`main.py` {M['main_lines']} baris" in rm_id,
+      f"expected 'main.py {M['main_lines']} baris'")
 check("id roadmap route decorator count matches source",
-      f"{M['route_decorators']} route decorator" in rm_id,
-      f"expected '{M['route_decorators']} route decorator'")
+      f"{M['route_decorators']} route handler" in rm_id,
+      f"expected '{M['route_decorators']} route handler'")
 check("id roadmap route module count matches source",
       f"{M['route_modules']} modul domain" in rm_id,
       f"expected '{M['route_modules']} modul domain'")
 
+# A portfolio must not quote a CI number it cannot keep current. The pass count
+# belongs to the engine repository's own suite, not to this document.
+volatile = re.findall(r"\d+ passed", rm_en + rm_id)
+check("roadmap quotes no volatile pytest pass count", not volatile,
+      f"found {volatile}")
+
 # --- subagent docs ------------------------------------------------------
 sa_en = read("en/architecture/subagents.md")
-check("en subagents states division count", f"one of thirteen" in sa_en.lower())
 check("en subagents names the evidence module", "evidence.py" in sa_en)
+missing_div = [d for d in M["division_names"] if f"`{d}`" not in sa_en]
+check("en subagents lists every live division", not missing_div,
+      f"not found: {missing_div}")
 sa_id = read("id/architecture/subagents.md")
 check("id subagents names the evidence module", "evidence.py" in sa_id)
+missing_div_id = [d for d in M["division_names"] if f"`{d}`" not in sa_id]
+check("id subagents lists every live division", not missing_div_id,
+      f"not found: {missing_div_id}")
 
 # --- flow docs must name real modules -----------------------------------
 flow_en = read("en/architecture/flow.md")
@@ -240,31 +284,6 @@ for doc_rel in ("en/architecture/flow.md", "id/architecture/flow.md"):
     for module in sorted(set(ENGINE_PATH.findall(text))):
         exists = (SRC / "engrix" / module).is_file()
         check(f"{doc_rel} :: {module} exists in engine", exists, f"missing {(SRC / 'engrix' / module)}")
-
-print()
-print("=== pytest baseline must match what the roadmap states ===")
-# The engine carries a small amount of documented debt: three repo-shape gates
-# left red by the content-filter-ladder commit (ratchet baselines not
-# regenerated, single-owner check not updated). That debt is stated honestly
-# in the roadmap. This gate still fails loudly on ANY other failure -- a new
-# red test is never acceptable -- and also fails when the engine pays the
-# debt, because the roadmap must then celebrate it instead of listing it.
-DOCUMENTED_ENGINE_DEBT = sorted([
-    "tests/test_repo_shape_gate.py::test_gate_02_function_size_ratchet",
-    "tests/test_repo_shape_gate.py::test_gate_03_function_branch_ratchet",
-    "tests/test_repo_shape_gate.py::test_gate_23_content_filter_policy_has_one_owner",
-])
-passed, failed, failed_ids = pytest_baseline()
-if passed is None:
-    check("pytest baseline measurable", False, str(failed))
-else:
-    check("pytest failures are exactly the documented engine debt",
-          sorted(failed_ids) == DOCUMENTED_ENGINE_DEBT,
-          f"failed={failed} unexpected={sorted(set(failed_ids) - set(DOCUMENTED_ENGINE_DEBT))}")
-    check("en roadmap states the measured pass count", f"{passed} passed" in rm_en,
-          f"expected '{passed} passed'")
-    check("id roadmap states the measured pass count", f"{passed} passed" in rm_id,
-          f"expected '{passed} passed'")
 
 print()
 print("=== safety claims must match the code that enforces them ===")
@@ -329,11 +348,9 @@ for en_rel, id_rel in pairs:
           f"en={en_levels} id={id_levels} (h1,h2,h3)")
 
 print()
-print("=== no dead internal links ===")
+print("=== no dead internal links or images ===")
 dead = []
-for path in DOCS.rglob("*.md"):
-    if ".git" in path.parts:
-        continue
+for path in published_docs():
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     for link in re.findall(r"\]\(([^)#][^)]*?)\)", text):
         if link.startswith(("http://", "https://", "mailto:")):
@@ -346,16 +363,16 @@ check("every relative link resolves", not dead, "; ".join(dead[:6]))
 print()
 print("=== no stale numbers anywhere in docs ===")
 STALE = ["459", "440 categorized", "18 always-on", "22 categories", "22 kategori",
-         "22 drawers", "22 laci", "13 layers", "2.394", "43 route", "120 passed"]
+         "22 drawers", "22 laci", "26 categories", "26 kategori", "26 drawers",
+         "26 laci", "13 layers", "2.394", "43 route", "120 passed",
+         "repo-structure.png", "ui-panel", "ui-bubble", "ui-full", "demo-preview.jpg"]
 hits = []
-for path in DOCS.rglob("*.md"):
-    if ".git" in path.parts:
-        continue
+for path in published_docs():
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     for needle in STALE:
         if needle in text:
             hits.append(f"{path.relative_to(DOCS)} :: {needle}")
-check("no stale numbers anywhere in docs", not hits, "; ".join(hits[:6]))
+check("no stale numbers or removed asset references", not hits, "; ".join(hits[:6]))
 
 print()
 print(f"checks={checks} passed={checks - len(fails)} failed={len(fails)}")
