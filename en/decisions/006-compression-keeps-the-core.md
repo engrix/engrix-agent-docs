@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-> *The question this ADR answers:* **What if compression erases exactly the detail the task needs later?**
+This record covers what the agent keeps when a conversation grows past what a model can hold.
 
 ## Problem
 
@@ -10,11 +10,11 @@ The original requirement was blunt:
 
 > *"An assistant that can do anything, run anywhere, and never lose context."*
 
-Chat history alone fails at exactly this. It either bloats until the model loses the beginning in the middle, or it gets cut and the agent forgets its own task. And forgetting is not one problem — it is at least five: forgetting facts, forgetting the current step, forgetting what was already verified, forgetting past sessions, forgetting what sibling conversations covered.
+Chat history alone fails at this. It either bloats until the model loses the beginning in the middle, or it gets cut and the agent forgets its own task. Forgetting also takes at least five forms: forgetting facts, forgetting the current step, forgetting what was already verified, forgetting past sessions, and forgetting what sibling conversations covered.
 
 ## Solution
 
-Treat "never forget" as a set of **layered stores**, each owning one kind of forgetting — all designed around the same principle: *compress aggressively, but always keep the core.*
+The design treats never forgetting as a set of layered stores, each owning one kind of forgetting. All of them follow one principle: compress aggressively, but always keep the core.
 
 | Kind of forgetting | Store |
 |---|---|
@@ -24,13 +24,15 @@ Treat "never forget" as a set of **layered stores**, each owning one kind of for
 | What happened in past sessions | Episode index formatted on demand |
 | What other conversations covered | Pointer-only topic index; content retrieved from the vector store when needed |
 
-The load-bearing detail: long tool outputs in history are **compacted at read time, not deleted**. The same layer that appends messages owns the caps applied when history is read for the model — so the model's view stays coherent while the database keeps the full record the UI can still show. Inside one task room, deeper chat means *more compression, same core*: the room's context grows smaller over time, not bigger.
+Long tool outputs in history are compacted at read time rather than deleted. The same layer that appends messages owns the caps applied when history is read for the model. The model's view stays coherent, while the database keeps the full record the UI can still show.
 
-The verification store is the part most memory designs skip. An agent that remembers a conclusion but not the evidence behind it will confidently repeat a stale conclusion — so the record of *what was checked* is treated as memory too, with a staleness signal rather than a permanent tick.
+Inside one task room, the context the model sees shrinks over time as the chat deepens. The core of the task stays in front of the model.
+
+The verification store is the part most memory designs skip. An agent that remembers a conclusion but not the evidence behind it will repeat a stale conclusion. So the record of what was checked is treated as memory too, carrying a staleness signal instead of a permanent tick.
 
 ## Consequences
 
 - An agent in hour four still carries its task's skeleton in front of it every turn.
-- Hallucinated "memories" are structurally suppressed: facts enter only via mechanical extraction, never via the model summarizing itself freely.
-- Cross-session experience compounds: new tasks start smarter because past task summaries are one retrieval away.
-- The cost of read-time compaction is that two views of the same session exist (full record, compacted model view). That is deliberate — both are truthful, at different fidelities — but it means any debugging of "what the model actually saw" must read the compacted view, not the database.
+- Hallucinated memories are structurally suppressed. Facts enter only through mechanical extraction, never through the model summarizing itself freely.
+- Cross-session experience compounds. New tasks start with more context because past task summaries are one retrieval away.
+- The cost of read-time compaction is two views of the same session: the full record and the compacted model view. Both are truthful at different fidelities. It does mean that debugging what the model saw requires reading the compacted view, not the database.
