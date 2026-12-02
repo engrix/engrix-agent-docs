@@ -11,7 +11,7 @@ This repository documents how the system is built and why. The engine source is 
 | Tool surface | 557 registered tools across 27 categories, 55 sub-domains, 17 always-on |
 | Engine | 124,485 lines of Python across 335 files |
 | Frontend | 40,134 lines of TypeScript and CSS across 112 files |
-| Tests | 27,362 lines across 99 test files |
+| Tests | 37,577 lines across 140 test files |
 | HTTP surface | 53 route handlers in 13 domain modules; `main.py` is 515 lines of assembly |
 | Sub-agents | 13 division contracts, each with its own tool pool and read-only fence |
 | Interfaces | Full workspace, 380px copilot panel, browser bubble, always-on-top desktop window |
@@ -86,6 +86,7 @@ Two languages, identical content:
 |---|---|---|
 | Overview, flow, tools, memory, sub-agents, interfaces | [en/architecture/](en/architecture/overview.md) | [id/architecture/](id/architecture/overview.md) |
 | What the agent gets wrong, and what is measured about it | [en/architecture/epistemic-limits.md](en/architecture/epistemic-limits.md) | [id/architecture/epistemic-limits.md](id/architecture/epistemic-limits.md) |
+| Where the engine breaks: size debt, test state, real exposure, unimplemented claims | [en/architecture/known-limitations.md](en/architecture/known-limitations.md) | [id/architecture/known-limitations.md](id/architecture/known-limitations.md) |
 | Design decisions, one problem per record | [en/decisions/](en/decisions/001-one-process-architecture.md) | [id/decisions/](id/decisions/001-one-process-architecture.md) |
 | Roadmap and current gaps | [en/roadmap.md](en/roadmap.md) | [id/roadmap.md](id/roadmap.md) |
 
