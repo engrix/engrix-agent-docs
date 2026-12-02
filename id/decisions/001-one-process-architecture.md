@@ -1,19 +1,19 @@
-﻿# ADR-001 — Satu Proses Melayani Semua
+# ADR-001 — Satu Proses Melayani Semua
 
 **Status:** Diterima
 
-> *Pertanyaan yang dijawab ADR ini:* **Kalau frontend dan backend berbeda versi — siapa yang memegang kebenaran?**
+Catatan ini menjelaskan bagaimana web UI dan API dijalankan bersama, sehingga keduanya tidak bisa berbeda versi.
 
 ## Masalah
 
-Web UI dan API-nya mudah berjauhan kalau di-deploy terpisah: dua pipeline build, konfigurasi CORS, version skew antara yang frontend harapkan dan yang backend layankan, dan deployment multi-langkah buat produk single-owner yang tinggal harus jalan.
+Web UI dan API-nya berpisah versi kalau di-deploy sendiri-sendiri. Deployment terpisah membawa dua pipeline build, konfigurasi CORS, ketidakcocokan antara yang diharapkan frontend dan yang dilayankan backend, serta langkah deploy berlapis untuk produk yang dipakai satu orang.
 
 ## Solusi
 
-Backend FastAPI **melayani build frontend-nya sendiri**. Satu proses, satu port, satu versi — satu deployment adalah satu hal yang dinyalakan. Aplikasi React dibuild jadi aset statis yang engine layankan dari disk; refresh browser langsung dapat build baru tanpa menyentuh proses engine.
+Backend FastAPI melayani build frontend-nya sendiri. Satu proses, satu port, satu versi, sehingga satu deployment adalah satu hal yang dinyalakan. Aplikasi React dibangun menjadi aset statis yang dilayankan engine dari disk. Refresh browser mengambil build baru tanpa memulai ulang proses engine.
 
 ## Konsekuensi
 
-- Version skew mustahil secara struktural: UI yang dibuka adalah UI yang engine ini layankan.
-- Menambah permukaan UI tidak menambah beban operasional — shell desktop Electron memuat build yang dilayani yang sama lewat query flag.
-- Satu proses menuntut disiplin startup yang wajar (health endpoint, graceful shutdown) — yang sebenarnya dibutuhkan juga oleh shell desktop dan tooling restart.
+- Ketidakcocokan versi menjadi mustahil secara struktural. UI yang dibuka adalah UI yang dilayankan engine ini.
+- Menambah permukaan UI tidak menambah beban operasional. Shell desktop Electron memuat build yang sama lewat query flag.
+- Satu proses menuntut disiplin startup: health endpoint dan graceful shutdown. Pekerjaan itu tetap terpakai oleh shell desktop dan tooling restart.

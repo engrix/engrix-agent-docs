@@ -33,7 +33,7 @@ flowchart TD
 
 4. `agent/loop.py` runs the iteration loop. `run_agent()` assembles the prompt, calls the provider, streams tokens, executes the tools the model asked for, and feeds the results back, up to `AGENT_MAX_ITERATIONS`. It stays one function because the loop's state transitions are what the tests exercise. An earlier attempt to split it across files made the failure modes harder to follow.
 
-5. The prompt is assembled, never concatenated. `personality/main_prompt.py::build_system_prompt()` builds the base rules and attaches tool manuals only for the categories that are currently open. `agent/tokens.py` then applies the budget: a soft cap (`_CONTEXT_TOKEN_SOFT_CAP`, 128000) and an adaptive ceiling at 60% of the model's context window, whichever is smaller.
+5. The prompt is assembled, never concatenated. `personality/main_prompt.py::build_system_prompt()` builds the base rules and attaches tool manuals only for the categories that are currently open. `agent/tokens.py` then applies the budget: a soft cap (`_CONTEXT_TOKEN_SOFT_CAP`, 128000 tokens) when the model's window is unknown, otherwise the model's own context length, capped by `_CONTEXT_TOKEN_HARD_MAX` (1,500,000 tokens).
 
 6. Streaming is separate from deciding. `agent/streaming.py` owns the provider differences: retry races, connect-fail cooldowns, payload-size-aware timeouts, and reasoning-trace pruning. `_compute_current_tools_and_prompt()` decides which tools the model may see on this iteration, given the open drawers.
 

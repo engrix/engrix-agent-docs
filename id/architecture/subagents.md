@@ -1,10 +1,12 @@
 # Sub-agent
 
-Pekerja paralel yang melapor sukses tanpa bukti lebih buruk daripada tidak ada pekerja sama sekali. Ia mengubah "gue belum cek" menjadi "sudah dicek", dan itu persis mode kegagalan yang hendak dihindari agent berbasis verifikasi. Karena itu subsistem ini berbentuk seperti sekarang.
+Halaman ini membahas modul sub-agent, kontrak divisi, model evidence, batas spawn, dan report yang diterima parent.
+
+Pekerja paralel yang melapor sukses tanpa bukti lebih buruk daripada tidak ada pekerja sama sekali. Ia mengubah "belum dicek" menjadi "sudah dicek", dan itu kegagalan yang hendak dicegah agent berbasis verifikasi. Subsistem ini dibangun di sekitar batasan itu.
 
 ## Apa yang sudah ada
 
-Sub-agent sudah dikirim, bukan konsep. `subagent/` memegang seluruh lifecycle-nya, dan daftar modulnya adalah desainnya:
+`subagent/` memegang seluruh lifecycle-nya lewat modul berikut:
 
 | Modul | Memegang |
 |---|---|
@@ -19,7 +21,7 @@ Sub-agent sudah dikirim, bukan konsep. `subagent/` memegang seluruh lifecycle-ny
 
 ## Divisi: pool-nya adalah kontraknya
 
-Child tidak mewarisi tool parent. Ia mendapat divisi, salah satu dari tiga belas kunci, dan divisi itu menyatakan kategori mana yang boleh dijangkau child:
+Child tidak mewarisi tool parent. Ia menerima sebuah divisi, salah satu dari tiga belas kunci, dan divisi itu menyatakan kategori mana yang boleh dijangkau child:
 
 | Divisi | Bentuk |
 |---|---|
@@ -37,28 +39,28 @@ Child tidak mewarisi tool parent. Ia mendapat divisi, salah satu dari tiga belas
 | `telegram` | posting bot plus akses akun pribadi |
 | `design` | render HTML dan SVG, operasi gambar, chart, mockup |
 
-Divisi read-only dipagari per tool, bukan hanya per kategori. Child read-only tidak bisa menulis meskipun kategorinya kebetulan memuat tool tulis. Pagarnya ditegakkan di host, bukan diminta lewat prompt, karena pagar di level prompt cuma saran.
+Divisi read-only dipagari per tool, bukan hanya per kategori. Child read-only tidak bisa menulis meskipun kategorinya juga memuat tool tulis. Pagarnya ditegakkan di host alih-alih diminta lewat prompt, karena aturan di level prompt bisa diabaikan child.
 
 ## Bukti, bukan laporan sendiri
 
-Setiap run child diukur. `evidence.py` mengagregasi apa yang benar-benar dilakukan run itu: berapa panggilan tool, berapa di antaranya panggilan bertipe verifikasi, berapa yang sukses, berapa edit yang mendarat, berapa iterasi. `evidence_verdict()` mengubahnya jadi label.
+Setiap run child diukur. `evidence.py` mengagregasi apa yang dilakukan run itu: berapa panggilan tool, berapa di antaranya panggilan bertipe verifikasi, berapa yang sukses, berapa edit yang mendarat, berapa iterasi. `evidence_verdict()` mengubah penghitung itu menjadi label.
 
-Konsekuensinya disengaja dan blak-blakan. Child yang mengklaim sukses sementara penghitung buktinya nol dilaporkan sebagai belum terverifikasi, seberapa pun yakin prosanya. Dua prefiks membawa ini ke konteks parent: run yang punya panggilan tool tapi tanpa bukti verifikasi, dan run read-only yang tidak memverifikasi apa pun.
+Child yang mengklaim sukses sementara penghitung buktinya nol dilaporkan sebagai belum terverifikasi, seberapa pun yakin prosanya. Dua prefiks membawa hasil itu ke konteks parent: run yang punya panggilan tool tapi tanpa bukti verifikasi, dan run read-only yang tidak memverifikasi apa pun.
 
-Ringkasan juga difilter sebelum sampai ke parent. `redact_secrets()` membuang string berbentuk kredensial, dan `_is_injection_line()` membuang baris yang tampak seperti instruksi yang disuntikkan halaman yang dibaca child. Child yang disuruh halaman web untuk melaporkan sukses adalah child gagal, dan pipeline memperlakukannya begitu.
+Ringkasan juga difilter sebelum sampai ke parent. `redact_secrets()` membuang string berbentuk kredensial, dan `_is_injection_line()` membuang baris yang tampak seperti instruksi yang disuntikkan halaman yang dibaca child. Child yang disuruh situs web untuk melaporkan sukses adalah child yang gagal, dan pipeline melaporkannya begitu.
 
 ## Lifecycle dan batasnya
 
-Spawn dikendalikan admission, bukan fire-and-forget:
+Spawn dikendalikan admission:
 
-- Plafon konkurensi global (`SUBAGENT_MAX_CONCURRENT`, default 50) lintas semua room.
-- Pagar RAM dievaluasi per task di dalam loop, bukan sekali per panggilan. Detail ini penting: mengevaluasinya sekali akan mengubah pagar jadi "batch pertama selalu boleh", dan justru di situlah batch 50 task bisa menjatuhkan mesin.
+- Plafon konkurensi global (`SUBAGENT_MAX_CONCURRENT`, default 50) berlaku lintas semua room.
+- Pagar RAM dievaluasi per task di dalam loop. Mengevaluasinya sekali per panggilan akan meloloskan batch pertama dan membiarkan batch lima puluh task menjatuhkan mesin.
 - Task di luar salah satu batas ditolak dengan alasan, tidak pernah diam-diam diantrekan.
-- Watchdog menegakkan deadline. Child yang melewati batas dihentikan dan artefak parsialnya tetap bisa diperiksa.
+- Watchdog menegakkan deadline. Child yang melewati batas dihentikan, dan artefak parsialnya tetap bisa diperiksa.
 - `resume_context.py` melanjutkan child yang sudah selesai di sesi yang sama, dengan baris run lama tetap tersimpan sebagai jejak audit alih-alih ditimpa.
 
 ## Apa yang diterima parent
 
-Bentuk report tetap, bukan prosa bebas. `report_form.py` mendefinisikan field-nya, dan parent membaca handback terstruktur plus statistik bukti mekanis. Inilah yang membuat delegasi paralel bisa dipakai sama sekali: parent bisa membandingkan dua puluh child tanpa membaca ulang dua puluh esai, dan bisa membedakan child yang memverifikasi klaimnya dari child yang menulis dengan yakin.
+Parent menerima bentuk report tetap alih-alih prosa bebas. `report_form.py` mendefinisikan field-nya, dan parent membaca handback terstruktur plus statistik bukti mekanis. Struktur itu membuat parent bisa membandingkan dua puluh child tanpa membaca ulang dua puluh esai, dan memisahkan child yang memverifikasi klaimnya dari child yang menulis dengan yakin.
 
 Lanjut: [Antarmuka](interfaces.md).

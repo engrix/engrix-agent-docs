@@ -1,19 +1,23 @@
-﻿# ADR-005 — Dua Engine Storage, Masing-masing untuk yang ia Kuasai
+# ADR-005 — Dua Engine Storage, Masing-masing untuk yang ia Kuasai
 
 **Status:** Diterima
 
-> *Pertanyaan yang dijawab ADR ini:* **Kenapa bawa dua database padahal satu secara teknis bisa ngerjain keduanya?**
+Catatan ini menjelaskan kenapa state terstruktur dan recall semantik berjalan di engine terpisah.
 
 ## Masalah
 
-Agent butuh dua jenis memori yang tidak kompatibel: **state terstruktur relasional** (fakta sesi, posisi task, catatan verifikasi) yang harus konsisten dan bisa di-query, dan **konten semantik** (dokumen, digest percakapan, poin knowledge) yang harus ditemukan berdasarkan makna, bukan kecocokan persis. Memaksa salah satunya ke engine yang salah membuat keduanya lebih sulit.
+Agent butuh dua jenis memori yang tidak kompatibel. State terstruktur dan relasional mencakup fakta sesi, posisi task, dan catatan verifikasi, yang semuanya harus konsisten dan bisa di-query. Konten semantik mencakup dokumen, digest percakapan, dan poin knowledge, yang harus ditemukan berdasarkan makna dan bukan kecocokan persis.
+
+Memaksa salah satu jenis itu masuk ke engine yang salah membuat keduanya lebih sulit.
 
 ## Solusi
 
-**SQLite (mode WAL)** memegang state terstruktur: satu koneksi, write-lock cursor terlindungi, schema versioning dengan migrasi. **Qdrant** memegang recall semantik, dengan client dual-mode — embedded buat satu instance, server mode pas instance jalan paralel. Layer storage (`storage/`) pegang mekanik; layer memory (`memory/`) pegang makna; kode domain menyentuh storage hanya lewat batas itu.
+SQLite mode WAL memegang state terstruktur: satu koneksi, write-lock cursor yang dijaga, dan versioning skema dengan migrasi. Qdrant memegang recall semantik lewat client dual-mode, embedded untuk satu instance dan mode server saat instance berjalan paralel.
+
+Layer storage (`storage/`) memegang mekaniknya. Layer memory (`memory/`) memegang maknanya. Kode domain menyentuh storage hanya lewat batas itu.
 
 ## Konsekuensi
 
-- Deployment tanpa dependency: seluruh agent jalan dari satu folder — tidak butuh database server buat state terstruktur.
-- Instance paralel jadi aman dengan membalik satu setelan (embedded → server vector mode) daripada re-arsitektur.
-- Evolusi schema dikendalikan migrasi, bukan `ALTER TABLE` tersebar di kode — memori agent hidup lebih lama dari versi mana pun.
+- Deployment tanpa dependency. Seluruh agent berjalan dari satu folder, dan state terstruktur tidak butuh database server.
+- Instance paralel menjadi aman dengan membalik satu setelan dari embedded ke server vector mode, bukan dengan merancang ulang.
+- Migrasi mengendalikan evolusi skema, sehingga `ALTER TABLE` tidak tersebar di seluruh kode. Memori yang sudah ada tetap valid lintas versi engine.
