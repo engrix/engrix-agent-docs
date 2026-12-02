@@ -175,6 +175,19 @@ check(
     f"{M['categories']} categories" in readme,
     f"expected '{M['categories']} categories'",
 )
+# The README and the tool-system page both quote the always-on count. Only the
+# tool-system copy was guarded, so the README drifted to 13 while the registry
+# said 17 and every check still passed. Both copies are asserted now.
+check(
+    "README states the measured always-on count",
+    f"{M['always_on']} always-on" in readme,
+    f"expected '{M['always_on']} always-on'",
+)
+check(
+    "README states the measured subdomain count",
+    f"{M['subdomains']} sub-domains" in readme,
+    f"expected '{M['subdomains']} sub-domains'",
+)
 # Size figures are the easiest claim to let rot, so each one is compared to a
 # live count instead of being trusted because it was correct when written.
 for label, needle in [
