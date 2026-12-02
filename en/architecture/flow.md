@@ -1,6 +1,6 @@
 # The Flow of One Turn
 
-Architecture diagrams usually show boxes. This page follows a single message through the real modules and function names, so any claim here can be checked by opening the file.
+This page follows one message through the modules that handle it, from the WebSocket route to the frontend render. Every arrow names a real file and function.
 
 ## The whole path
 
@@ -25,21 +25,21 @@ flowchart TD
 
 ## Step by step
 
-**1. The socket opens once.** `transport/routes/realtime.py` exposes a single WebSocket route, `websocket_endpoint()`. On connect it calls `ws_hub.replay()`. The hub keeps a buffer of what already streamed, so a reconnecting browser does not lose the middle of an answer. Then it registers the socket under the session id.
+1. The socket opens once. `transport/routes/realtime.py` exposes a single WebSocket route, `websocket_endpoint()`. On connect it calls `ws_hub.replay()`, which replays the buffer of what already streamed so a reconnecting browser does not lose the middle of an answer. It then registers the socket under the session id.
 
-**2. A turn is a task, not a request handler.** Incoming content becomes `asyncio.create_task(run_chat_turn(session_id, content))`. That single line is the whole concurrency model. The socket stays free to receive stop signals and approval clicks while the turn runs, and `ws_hub._tasks[session_id]` holds the handle so a second message cannot silently start a parallel turn in the same room.
+2. A turn runs as a task, not inside the request handler. Incoming content becomes `asyncio.create_task(run_chat_turn(session_id, content))`. The socket stays free to receive stop signals and approval clicks while the turn runs. `ws_hub._tasks[session_id]` holds the task handle, so a second message cannot start a parallel turn in the same room.
 
-**3. `app/conversation.py` decides what kind of turn this is.** `run_chat_turn()` loads history through `db.get_model_history(session_id)`, handles attachments and pending files, and calls `run_agent()`. A document upload takes the sibling path `run_document_turn()`: same loop, different entry context. This module is the boundary between what the transport received and what the agent is being asked to do.
+3. `app/conversation.py` decides what kind of turn this is. `run_chat_turn()` loads history through `db.get_model_history(session_id)`, handles attachments and pending files, and calls `run_agent()`. A document upload takes the sibling path `run_document_turn()`, which uses the same loop with a different entry context.
 
-**4. `agent/loop.py` runs the iteration loop.** `run_agent()` assembles the prompt, calls the provider, streams tokens, executes whatever tools the model asked for, and feeds results back, up to `AGENT_MAX_ITERATIONS`. It is one function by design, because the loop's state transitions are the thing under test. Splitting it across files was tried and made the failure modes harder to see.
+4. `agent/loop.py` runs the iteration loop. `run_agent()` assembles the prompt, calls the provider, streams tokens, executes the tools the model asked for, and feeds the results back, up to `AGENT_MAX_ITERATIONS`. It stays one function because the loop's state transitions are what the tests exercise. An earlier attempt to split it across files made the failure modes harder to follow.
 
-**5. The prompt is assembled, never concatenated.** `personality/main_prompt.py::build_system_prompt()` builds the base rules and attaches only the tool manuals for categories that are currently open. `agent/tokens.py` then applies the budget: a soft cap (`_CONTEXT_TOKEN_SOFT_CAP`, 128000) and an adaptive ceiling at 60% of the model's context window, whichever is smaller.
+5. The prompt is assembled, never concatenated. `personality/main_prompt.py::build_system_prompt()` builds the base rules and attaches tool manuals only for the categories that are currently open. `agent/tokens.py` then applies the budget: a soft cap (`_CONTEXT_TOKEN_SOFT_CAP`, 128000) and an adaptive ceiling at 60% of the model's context window, whichever is smaller.
 
-**6. Streaming is separate from deciding.** `agent/streaming.py` owns provider differences: retry races, connect-fail cooldowns, payload-size-aware timeouts, reasoning-trace pruning. `_compute_current_tools_and_prompt()` decides what the model is allowed to see on this iteration, given the open drawers.
+6. Streaming is separate from deciding. `agent/streaming.py` owns the provider differences: retry races, connect-fail cooldowns, payload-size-aware timeouts, and reasoning-trace pruning. `_compute_current_tools_and_prompt()` decides which tools the model may see on this iteration, given the open drawers.
 
-**7. Tool execution is where memory gets written.** `agent/tool_exec.py` dispatches the call, records the entry in history, and writes the side effects later turns depend on. `memory/verification.py` records what was verified, `memory/task_position.py` records decisions and the active question, and `memory/fact.py` extracts facts mechanically.
+7. Tool execution is where memory gets written. `agent/tool_exec.py` dispatches the call, records the entry in history, and writes the state that later turns depend on. `memory/verification.py` records what was verified, `memory/task_position.py` records decisions and the active question, and `memory/fact.py` extracts facts mechanically.
 
-**8. Everything the model says reaches the UI through one emitter.** `ws_hub.make_emitter()` produces the per-session sender; `send()` fans out to every socket registered for that session. This is why a turn started in the desktop window and a browser tab watching the same session show identical text.
+8. Everything the model says reaches the UI through one emitter. `ws_hub.make_emitter()` produces the per-session sender, and `send()` fans out to every socket registered for that session. A turn started in the desktop window and a browser tab watching the same session therefore show identical text.
 
 ## Where a turn can fail, and what catches it
 
@@ -54,6 +54,6 @@ flowchart TD
 
 ## Why this page exists
 
-A portfolio can describe an architecture. This page is the part that is checkable: every arrow above names a real function, and `scripts/verify_docs_claims.py` asserts that the modules it names still exist. If the engine moves, this page fails the gate instead of quietly becoming fiction.
+Every arrow above names a function that exists in the engine, and `scripts/verify_docs_claims.py` asserts that each named module still resolves on disk. If a module is renamed or moved, this page fails the gate rather than describing a system that no longer exists.
 
 Next: [Layered Memory](memory.md).

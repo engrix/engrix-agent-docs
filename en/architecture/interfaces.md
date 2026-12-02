@@ -1,6 +1,8 @@
 # Interfaces and Reach
 
-Four UI surfaces exist. They are one build, rendered at four sizes, and only the desktop wrapper is genuinely native code.
+This page covers the four UI surfaces, the tool reach behind them, the surfaces the agent writes to, and how a deployment is packaged.
+
+The four surfaces are one build rendered at four sizes. Only the desktop wrapper is native code.
 
 ## One build, four renderings
 
@@ -21,31 +23,31 @@ one build (frontend/dist)
                              (frameless · always-on-top · global hotkey · tray)
 ```
 
-The mode lives in one store (`store/uiModeStore.ts`), which writes a `data-ui-mode` attribute on the document root. CSS reads that attribute, so switching surfaces hides the app shell without unmounting React. Chat state and streams survive the switch; moving from full to panel never drops a session.
+The mode lives in one store (`store/uiModeStore.ts`), which writes a `data-ui-mode` attribute on the document root. CSS reads that attribute, so switching surfaces hides the app shell without unmounting React. Chat state and streams survive the switch, and moving from full to panel never drops a session.
 
-The desktop shell is a thin layer. It loads the identical frontend build with a `?ui=desktop` flag, never duplicates the engine, and connects to an already-running instance through a health check. The URL flag deliberately wins over any persisted preference and is never persisted itself, so a desktop window cannot reopen by accident as a browser-mode window.
+The desktop shell is a thin layer. It loads the identical frontend build with a `?ui=desktop` flag and connects to an already-running instance through a health check. It never duplicates the engine. The URL flag wins over any persisted preference and is never persisted itself, so a desktop window cannot reopen as a browser-mode window by accident.
 
 ## What the agent can reach
 
-The tool inventory (see [the tool system](tool-system.md)) gives the agent real reach across environments:
+The tool inventory (see [the tool system](tool-system.md)) gives the agent access to these environments:
 
-- **Local machine**: sandboxed terminal, filesystem, persistent Python kernel, LSP semantic code tools, debugger, test runner
-- **Browsers**: two engines. An anti-detection Firefox fork for automation and multi-account work, plus the owner's real Chrome over CDP when a task needs actual logged-in sessions, with protected-profile guards
-- **Devices**: full ADB Android control (tap, swipe, type, install, scrcpy) and native Windows desktop control (see, click, and type in any window, UI Automation, pixel template matching)
-- **Remote**: SSH-based VPS administration with shell, persistent PTY, remote filesystem, file transfer, systemd, and port forwarding
-- **Communication**: Telegram bot channel management plus personal-account access, Gmail API and IMAP
-- **Security research**: recon, scan, and exploit pipelines, OSINT, threat intel, binary reverse engineering
-- **Git and GitHub**: local repository operations and full remote administration
+- Local machine: sandboxed terminal, filesystem, persistent Python kernel, LSP code tools, debugger, test runner.
+- Browsers: an anti-detection Firefox fork for automation and multi-account work, and the owner's real Chrome over CDP with protected-profile guards for logged-in sessions.
+- Devices: ADB Android control (tap, swipe, type, install, scrcpy) and native Windows desktop control (see, click, and type in any window, UI Automation, pixel template matching).
+- Remote: SSH VPS administration with shell, persistent PTY, remote filesystem, file transfer, systemd, port forwarding.
+- Communication: Telegram bot channel management plus personal-account access, Gmail API and IMAP.
+- Security research: recon, scan, and exploit pipelines, OSINT, threat intel, binary reverse engineering.
+- Git and GitHub: local repository operations and full remote administration.
 
 ## Surfaces for the agent's own output
 
-The UI is not only a chat window. Two surfaces exist so the agent can hand work back in a form a person actually reads.
+The agent can hand work back in a form a person reads, on two surfaces beyond the chat window.
 
-The **artifact panel** holds documents and live HTML pages published by the agent. The owner can open them, comment on them with paragraph anchors, and read every earlier version. The agent writes there through tools rather than asking the owner to copy files.
+The artifact panel holds documents and live HTML pages published by the agent. The owner can open them, comment on them with paragraph anchors, and read every earlier version. The agent writes there through tools instead of asking the owner to copy files.
 
-The **file explorer and review diffs** turn every proposed edit into a reviewable diff with an approval step instead of a silent write.
+The file explorer and review diffs turn a proposed edit into a reviewable diff with an approval step instead of a silent write.
 
-Both are backed by the engine (`publication/` for artifacts, `app/approvals.py` for edits), which is why they behave identically on every surface.
+Both surfaces are backed by the engine: `publication/` for artifacts and `app/approvals.py` for edits. That is why they behave identically on every surface.
 
 ## Deployment
 

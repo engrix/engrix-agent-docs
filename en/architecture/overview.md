@@ -2,15 +2,17 @@
 
 ## What this is
 
-A local-first engineering agent. One FastAPI backend process serves one React frontend, and an optional Electron shell reuses that same frontend as an always-on-top desktop copilot. It runs on Windows, on the owner's machine, and it is in daily use.
+This page covers what the system is, the package layout, the HTTP transport split, and the stack. It ends with the alternatives that were rejected.
 
-The design question that shaped it: what happens when a system like this runs for eight hours straight? A one-off demo script is easy. A system that still makes correct decisions at hour eight, with a compressed context, dozens of open tool drawers, and three side quests from earlier in the session, is an architecture problem.
+The engine is a local-first engineering agent. One FastAPI backend process serves one React frontend, and an optional Electron shell reuses that same frontend as an always-on-top desktop copilot. It runs on Windows, on the owner's machine, and it is in daily use.
 
-Every hard number on these pages is measured from the live source tree by `scripts/verify_docs_claims.py`, which fails when a document drifts from the code.
+The design target is a session that runs for eight hours. A demo script only has to survive one exchange. A long session has to keep making correct decisions with a compressed context, many open tool drawers, and several unfinished tasks from earlier in the same session.
+
+Every measured number on these pages comes from the live source tree. `scripts/verify_docs_claims.py` re-measures it and fails when a document drifts from the code.
 
 ## Why the folders are separated
 
-The engine is a Python package (`engrix/`) with a strict one-way layering. Each folder answers one question, and higher layers may depend on lower ones, never the reverse:
+The engine is a Python package (`engrix/`) with one-way layering. A higher layer may import a lower one, and a lower layer never imports upward:
 
 ```
 engrix/
@@ -35,12 +37,12 @@ engrix/
 └── main.py          FastAPI entry point (app assembly only)
 ```
 
-The separation is a maintenance contract, not a style preference:
+Four rules define the layering:
 
-- **`agent/` may call `memory/`, never `storage/` directly.** Storage details cannot leak into orchestration logic.
-- **`memory/` owns the domain, `storage/` owns the mechanics.** Swapping a storage engine means touching one layer, not twenty call sites.
-- **`transport/` owns HTTP and sockets; `app/` owns what a turn means.** A route handler parses a request and delegates. It never contains agent logic.
-- **`bootstrap/` is the only place that knows how the pieces connect.** Every other module can be imported and tested in isolation.
+- `agent/` may call `memory/`, never `storage/` directly. Storage details cannot leak into orchestration logic.
+- `memory/` owns the domain and `storage/` owns the mechanics. Swapping a storage engine means touching one layer instead of twenty call sites.
+- `transport/` owns HTTP and sockets, and `app/` owns what a turn means. A route handler parses a request and delegates; it never contains agent logic.
+- `bootstrap/` is the only place that knows how the pieces connect. Every other module can be imported and tested in isolation.
 
 ## One process, many surfaces
 
@@ -79,13 +81,13 @@ flowchart LR
     T --> externals
 ```
 
-The browser gets the full workspace. The Electron copilot loads the identical build with a query flag (`?ui=desktop`), so all UI modes share one codebase and one dist.
+The browser gets the full workspace. The Electron copilot loads the identical build with a query flag (`?ui=desktop`), so every UI mode shares one codebase and one dist.
 
 ## The transport split, and why it happened
 
-`main.py` used to hold every route. It is now app assembly only: it creates the FastAPI instance, mounts static directories, and includes one router per domain. The routes live in `transport/routes/`, one module per domain for sessions, filesystem, publications, realtime, subagents, recording, and the rest.
+`main.py` used to hold every route. It now does app assembly only: it creates the FastAPI instance, mounts static directories, and includes one router per domain. The route handlers live in `transport/routes/`, one module per domain for sessions, filesystem, publications, realtime, subagents, recording, and the rest.
 
-This matters because it separates a system from an intention. The split shipped. `main.py` keeps a single route of its own, the catch-all that serves the frontend, and everything else arrives through `app.include_router()`. Today that is 53 route handlers across 13 domain modules, with `main.py` at 515 lines.
+`main.py` keeps one route of its own, the catch-all that serves the frontend. Everything else arrives through `app.include_router()`. The current count is 53 route handlers across 13 domain modules, with `main.py` at 515 lines.
 
 ## Stack
 
@@ -99,10 +101,8 @@ This matters because it separates a system from an intention. The split shipped.
 
 ## Alternatives considered
 
-**Microservices.** Rejected. The agent needs shared in-process state (registry, drawer state, memory) and single-machine deployment. Splitting it buys distributed-systems problems nobody here has.
-
-**PostgreSQL first.** Rejected for now. A single writer with embedded SQLite in WAL mode covers the load, and the storage layer isolates the swap decision. See [dual storage](../decisions/005-dual-storage.md).
-
-**Vector-only memory.** Rejected. Semantic recall cannot reproduce exact facts. Mechanical extraction and vector search solve different modes of forgetting, so both stay.
+- Microservices: rejected. The agent needs shared in-process state (registry, drawer state, memory) and single-machine deployment. Splitting it would add distributed-systems failure modes that this deployment does not need.
+- PostgreSQL first: rejected for now. A single writer with embedded SQLite in WAL mode covers the load, and the storage layer isolates the swap decision. See [dual storage](../decisions/005-dual-storage.md).
+- Vector-only memory: rejected. Semantic recall cannot reproduce exact facts. Mechanical extraction and vector search solve different kinds of forgetting, so both are kept.
 
 Next: [Tool System](tool-system.md).
