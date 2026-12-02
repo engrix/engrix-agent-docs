@@ -325,6 +325,7 @@ pairs = [
     ("en/architecture/flow.md", "id/architecture/flow.md"),
     ("en/architecture/subagents.md", "id/architecture/subagents.md"),
     ("en/architecture/interfaces.md", "id/architecture/interfaces.md"),
+    ("en/architecture/epistemic-limits.md", "id/architecture/epistemic-limits.md"),
     ("en/roadmap.md", "id/roadmap.md"),
     ("en/decisions/001-one-process-architecture.md", "id/decisions/001-one-process-architecture.md"),
     ("en/decisions/002-drawer-tool-system.md", "id/decisions/002-drawer-tool-system.md"),
@@ -359,6 +360,38 @@ for en_rel, id_rel in pairs:
     check(f"heading parity {en_rel.split('/')[-1]}",
           en_levels == id_levels,
           f"en={en_levels} id={id_levels} (h1,h2,h3)")
+
+print()
+print("=== the epistemic page must match the scorer it describes ===")
+# This page publishes the agent's own limits, so it is the one page where a
+# wrong statement is worse than no page. Every claim it makes about the
+# classifier and the scorer is checked against the source that implements it.
+ep_en = read("en/architecture/epistemic-limits.md")
+ep_id = read("id/architecture/epistemic-limits.md")
+epistemic_src = (SRC / "engrix" / "agent" / "epistemic.py").read_text(
+    encoding="utf-8", errors="replace")
+claim_card_src = (SRC / "engrix" / "agent" / "claim_card.py").read_text(
+    encoding="utf-8", errors="replace")
+
+check("epistemic page names the scoring function",
+      "_score_agreement()" in ep_en)
+check("epistemic page names the classifier",
+      "build_claim_cards()" in ep_en)
+# The page states that the stale label is never assigned. If someone later
+# implements it, this check fails and the page has to be rewritten.
+check("epistemic page still correct that stale is never assigned",
+      'label = "stale"' not in epistemic_src,
+      "stale is now assigned -- the page says it is not")
+# The independence test the page describes must still be the one in the code.
+check("epistemic page describes the real independence test",
+      "len(unique_domains) >= 2" in epistemic_src and "hostname" in ep_en.lower())
+# The four source classes the page lists must all still exist.
+for cls in ("primary", "kb", "secondary", "unknown"):
+    check(f"epistemic page source class {cls} exists in classifier",
+          f'source_class = "{cls}"' in claim_card_src,
+          f'missing source_class = "{cls}"')
+check("id epistemic page names the scoring function",
+      "_score_agreement()" in ep_id)
 
 print()
 print("=== no dead internal links or images ===")

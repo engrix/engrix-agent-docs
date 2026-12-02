@@ -85,6 +85,7 @@ Two languages, identical content:
 | Section | English | Indonesian |
 |---|---|---|
 | Overview, flow, tools, memory, sub-agents, interfaces | [en/architecture/](en/architecture/overview.md) | [id/architecture/](id/architecture/overview.md) |
+| What the agent gets wrong, and what is measured about it | [en/architecture/epistemic-limits.md](en/architecture/epistemic-limits.md) | [id/architecture/epistemic-limits.md](id/architecture/epistemic-limits.md) |
 | Design decisions, one problem per record | [en/decisions/](en/decisions/001-one-process-architecture.md) | [id/decisions/](id/decisions/001-one-process-architecture.md) |
 | Roadmap and current gaps | [en/roadmap.md](en/roadmap.md) | [id/roadmap.md](id/roadmap.md) |
 
