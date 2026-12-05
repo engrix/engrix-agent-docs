@@ -1,2 +1,19 @@
-﻿# Laporan audit subagent: zona kerja lokal, tidak pernah ikut publikasi.
-/docs/
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / build output
+node_modules/
+_site/
+dist/
+
+# Environment and editor noise
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

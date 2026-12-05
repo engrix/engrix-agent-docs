@@ -1,0 +1,24 @@
+name: Verify docs structure
+
+# The numeric claim gate (scripts/verify_docs_claims.py) measures a private
+# engine checkout, so it runs locally with ENGRIX_REPO set. It cannot run here:
+# this workflow deliberately does not clone the private engine and uses no
+# secrets or tokens. It enforces the engine-free structural rules on every PR.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check documentation structure
+        # A non-zero exit from the script fails this step and the job.
+        run: python scripts/check_docs_structure.py
+        shell: bash
